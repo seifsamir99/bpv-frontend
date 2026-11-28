@@ -1,6 +1,6 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
-import { HiCurrencyDollar, HiUserGroup, HiDocumentText, HiChartBar, HiClipboardCheck, HiClipboardList, HiClock, HiCreditCard, HiReceiptTax, HiLocationMarker, HiBadgeCheck, HiScale, HiOfficeBuilding } from 'react-icons/hi';
+import { HiCurrencyDollar, HiUserGroup, HiDocumentText, HiChartBar, HiClipboardCheck, HiClipboardList, HiClock, HiCreditCard, HiReceiptTax, HiLocationMarker, HiBadgeCheck, HiScale, HiOfficeBuilding, HiBookOpen, HiSparkles } from 'react-icons/hi';
 
 const sections = [
   {
@@ -222,6 +222,32 @@ const sections = [
     hoverGradient: 'hover:from-amber-600 hover:to-amber-700',
     iconBg: 'bg-amber-100',
     iconColor: 'text-amber-600',
+    disabled: false,
+  },
+  {
+    id: 'assistant',
+    title: 'Newell Assistant',
+    description: 'Ask About UAE Tax, Payroll & Compliance, Read Files, Checked Answers',
+    icon: HiSparkles,
+    path: '/assistant',
+    color: 'purple',
+    gradient: 'from-purple-500 to-indigo-600',
+    hoverGradient: 'hover:from-purple-600 hover:to-indigo-700',
+    iconBg: 'bg-purple-100',
+    iconColor: 'text-purple-600',
+    disabled: false,
+  },
+  {
+    id: 'assistant-knowledge',
+    title: 'Assistant Knowledge',
+    description: "What the Newell Assistant Knows: UAE Tax, Payroll & Newell",
+    icon: HiBookOpen,
+    path: '/assistant-knowledge',
+    color: 'purple',
+    gradient: 'from-purple-500 to-indigo-600',
+    hoverGradient: 'hover:from-purple-600 hover:to-indigo-700',
+    iconBg: 'bg-purple-100',
+    iconColor: 'text-purple-600',
     disabled: false,
   },
 ];

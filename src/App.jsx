@@ -18,6 +18,8 @@ import ProjectsPage from './pages/ProjectsPage';
 import TimeLogPage from './pages/TimeLogPage';
 import SiteLogPage from './pages/SiteLogPage';
 import CreditFormPage from './pages/CreditFormPage';
+import AssistantKnowledgePage from './pages/AssistantKnowledgePage';
+import AssistantPage from './pages/AssistantPage';
 import AIChatWidget from './components/AIChatWidget';
 
 // Note: the engineer-facing pages (/checkin/:token and the labour sheet
@@ -46,6 +48,8 @@ export default function App() {
         <Route path="/time-log" element={<TimeLogPage />} />
         <Route path="/site-log" element={<SiteLogPage />} />
         <Route path="/credit-form" element={<CreditFormPage />} />
+        <Route path="/assistant" element={<AssistantPage />} />
+        <Route path="/assistant-knowledge" element={<AssistantKnowledgePage />} />
       </Routes>
       <AIChatWidget />
     </>
