@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { HiBell, HiCreditCard, HiExclamation, HiServer, HiCheckCircle, HiRefresh, HiChevronRight } from 'react-icons/hi';
-import { fmtAED } from '../hooks/useDashboardAlerts';
+import { HiBell, HiCreditCard, HiExclamation, HiServer, HiCheckCircle, HiRefresh, HiChevronRight, HiX, HiEyeOff, HiReply } from 'react-icons/hi';
+import { fmtAED, canDismiss } from '../hooks/useDashboardAlerts';
 
 const GROUPS = [
   { id: 'cheques', title: 'Cheques due', icon: HiCreditCard },
@@ -16,7 +16,9 @@ const DOT = {
   amber: 'bg-amber-400',
 };
 
-function AlertRow({ alert }) {
+// The dismiss button sits beside the link, not inside it, so clicking it
+// never opens the page.
+function AlertRow({ alert, onDismiss }) {
   const body = (
     <div className="flex items-start gap-3 px-4 py-2.5">
       <span className={`mt-1.5 w-2 h-2 rounded-full flex-shrink-0 ${DOT[alert.severity]}`} />
@@ -30,17 +32,40 @@ function AlertRow({ alert }) {
     </div>
   );
 
-  if (!alert.link) return <li>{body}</li>;
   return (
-    <li>
-      <Link to={alert.link} className="group block hover:bg-slate-50 transition-colors">
-        {body}
-      </Link>
+    <li className="flex items-stretch hover:bg-slate-50 transition-colors">
+      {alert.link
+        ? <Link to={alert.link} className="group block flex-1 min-w-0">{body}</Link>
+        : <div className="flex-1 min-w-0">{body}</div>}
+      {canDismiss(alert) && (
+        <button
+          onClick={() => onDismiss(alert)}
+          title="Dismiss: not important"
+          className="px-3 text-slate-300 hover:text-slate-600"
+        >
+          <HiX className="w-4 h-4" />
+        </button>
+      )}
     </li>
   );
 }
 
-function AlertGroup({ group, alerts }) {
+function DismissedRow({ alert, onRestore }) {
+  return (
+    <li className="flex items-center gap-3 px-4 py-2">
+      <span className="w-2 h-2 rounded-full flex-shrink-0 bg-slate-300" />
+      <p className="flex-1 min-w-0 text-sm text-slate-400 truncate" title={alert.detail}>{alert.title}</p>
+      <button
+        onClick={() => onRestore(alert)}
+        className="flex items-center gap-1 text-xs font-medium text-blue-600 hover:text-blue-800 flex-shrink-0"
+      >
+        <HiReply className="w-3.5 h-3.5" /> Restore
+      </button>
+    </li>
+  );
+}
+
+function AlertGroup({ group, alerts, onDismiss }) {
   const [expanded, setExpanded] = useState(false);
   const Icon = group.icon;
   const shown = expanded ? alerts : alerts.slice(0, COLLAPSE_AFTER);
@@ -64,7 +89,7 @@ function AlertGroup({ group, alerts }) {
         )}
       </div>
       <ul className="divide-y divide-slate-100">
-        {shown.map(a => <AlertRow key={a.id} alert={a} />)}
+        {shown.map(a => <AlertRow key={a.id} alert={a} onDismiss={onDismiss} />)}
       </ul>
       {alerts.length > COLLAPSE_AFTER && (
         <button
@@ -78,7 +103,8 @@ function AlertGroup({ group, alerts }) {
   );
 }
 
-export default function AlertsPanel({ alerts, loading, checkedAt, onRefresh }) {
+export default function AlertsPanel({ alerts, dismissed = [], loading, checkedAt, onRefresh, onDismiss, onRestore }) {
+  const [showDismissed, setShowDismissed] = useState(false);
   const total = alerts.length;
   const reds = alerts.filter(a => a.severity === 'red').length;
 
@@ -114,14 +140,33 @@ export default function AlertsPanel({ alerts, loading, checkedAt, onRefresh }) {
       ) : total === 0 ? (
         <div className="flex items-center gap-2 px-4 py-4 text-sm text-emerald-700">
           <HiCheckCircle className="w-5 h-5" />
-          All clear: no cheques due in the next 7 days and nothing broken.
+          {dismissed.length
+            ? "All clear: nothing left that you haven't dismissed."
+            : 'All clear: no cheques due in the next 7 days and nothing broken.'}
         </div>
       ) : (
         <div className="pb-2 divide-y divide-slate-100">
           {GROUPS.map((g) => {
             const items = alerts.filter(a => a.group === g.id);
-            return items.length ? <AlertGroup key={g.id} group={g} alerts={items} /> : null;
+            return items.length ? <AlertGroup key={g.id} group={g} alerts={items} onDismiss={onDismiss} /> : null;
           })}
+        </div>
+      )}
+
+      {!loading && dismissed.length > 0 && (
+        <div className="border-t border-slate-100">
+          <button
+            onClick={() => setShowDismissed(v => !v)}
+            className="flex items-center gap-1.5 px-4 py-2 text-xs font-medium text-slate-400 hover:text-slate-600"
+          >
+            <HiEyeOff className="w-3.5 h-3.5" />
+            {showDismissed ? 'Hide dismissed' : `Show dismissed (${dismissed.length})`}
+          </button>
+          {showDismissed && (
+            <ul className="pb-2 divide-y divide-slate-50">
+              {dismissed.map(a => <DismissedRow key={a.id} alert={a} onRestore={onRestore} />)}
+            </ul>
+          )}
         </div>
       )}
     </section>

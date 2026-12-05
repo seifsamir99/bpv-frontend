@@ -6,6 +6,14 @@
  *   group    'cheques' | 'data' | 'system'
  *   module   the dashboard card it badges: 'pdc' | 'accounts' | 'time-log' | 'assistant-knowledge'
  *   severity 'red' (act today) | 'amber' (coming up / take a look)
+ *   members  what the alert is about, for dismissing (see below)
+ *
+ * Dismissing: the user can hide an alert they don't care about. What is
+ * stored is the alert's id and its members, in this browser's localStorage.
+ * A dismissed alert stays hidden while every one of its current members was
+ * there when it was dismissed; anything new brings it back. So a cheque
+ * whose date or amount is edited comes back, and the "older cheques"
+ * summary comes back when a new cheque joins it, but not when one leaves.
  *
  * The checks run side by side with Promise.allSettled, so one that fails
  * turns into its own "Couldn't check" line instead of blanking the others.
@@ -64,6 +72,7 @@ export function pdcAlerts(pdcs, today) {
       detail: `AED ${fmtAED(pdc.amount)} · ${fmtDate(date)} · ${when}`,
       link: '/pdc',
       amount: pdc.amount || 0,
+      members: [`${pdc.chequeNo}|${pdc.chequeDate}|${pdc.amount}`],
       sortKey: days,
     });
   });
@@ -81,6 +90,7 @@ export function pdcAlerts(pdcs, today) {
       detail: `Dated more than ${PDC_OVERDUE_DAYS} days ago · AED ${fmtAED(total)} · mark them Released on the PDC Tracker if they were paid`,
       link: '/pdc',
       count: old.length,
+      members: old.map(p => String(p.chequeNo)),
       sortKey: Infinity,
     });
   }
@@ -104,19 +114,17 @@ export function unreadableChequeDateAlerts(vouchers) {
       if (isUnrepresentable(raw)) bad.push({ bpvNo: v.bpvNo, chequeNo: item.chequeNo, raw });
     });
   });
-  if (!bad.length) return [];
-
-  const list = bad.map(b => `BPV #${b.bpvNo} chq ${b.chequeNo} "${b.raw}"`).join(' · ');
-  return [{
-    id: 'data-cheque-dates',
+  // One row per cheque, so each can be dismissed on its own.
+  return bad.map(b => ({
+    id: `data-chqdate-${b.bpvNo}-${b.chequeNo}`,
     group: 'data',
     module: 'accounts',
     severity: 'amber',
-    title: `${bad.length} cheque date${bad.length === 1 ? '' : 's'} can't be read`,
-    detail: `These cheques don't show in any PDC/CDC month until the date is fixed: ${list}`,
+    title: `BPV #${b.bpvNo}, cheque ${b.chequeNo}: date "${b.raw}" can't be read`,
+    detail: "This cheque doesn't show in any PDC/CDC month until the date is fixed on the BPV",
     link: '/bpv',
-    count: bad.length,
-  }];
+    members: [String(b.raw)],
+  }));
 }
 
 export async function missingCheckoutAlerts(today) {
@@ -148,6 +156,7 @@ export async function missingCheckoutAlerts(today) {
         title: `${e.name}: no check-out`,
         detail: `${fmtDate(new Date(y, m - 1, d))} · checked in ${checkIn} · add the check-out with the pencil on Time Log`,
         link: '/time-log',
+        members: [String(e.checkInAt)],
       };
     });
 }
@@ -162,13 +171,14 @@ export async function assistantUpdaterAlerts(today) {
 
   if (lastFinished && lastFinished.status !== 'done') {
     alerts.push({
-      id: 'sys-updater-failed',
+      id: `sys-updater-failed-${lastFinished.id}`,
       group: 'system',
       module: 'assistant-knowledge',
       severity: 'red',
       title: 'Newell Assistant self-update failed',
       detail: `${fmtDate(new Date(lastFinished.startedAt))}${lastFinished.error ? ` · ${lastFinished.error}` : ''}`,
       link: '/assistant-knowledge',
+      members: [String(lastFinished.id)],
     });
   }
 
@@ -183,6 +193,7 @@ export async function assistantUpdaterAlerts(today) {
         title: `Newell Assistant self-update is ${late} days late`,
         detail: `It was due ${fmtDate(new Date(s.nextDue))}. Open Assistant Knowledge and press "Check now"`,
         link: '/assistant-knowledge',
+        members: [String(s.nextDue)],
       });
     }
   }
@@ -197,7 +208,35 @@ const checkFailed = (name) => ({
   title: `Couldn't check ${name}`,
   detail: 'The server answered with an error. Refresh to try again.',
   link: null,
+  dismissible: false,
 });
+
+// --- Dismissed alerts (this browser only) ----------------------------------
+
+const DISMISSED_KEY = 'dashboardDismissedAlerts';
+
+function loadDismissed() {
+  try {
+    const v = JSON.parse(localStorage.getItem(DISMISSED_KEY) || '{}');
+    return v && typeof v === 'object' && !Array.isArray(v) ? v : {};
+  } catch {
+    return {};
+  }
+}
+
+function saveDismissed(map) {
+  try { localStorage.setItem(DISMISSED_KEY, JSON.stringify(map)); } catch { /* storage full/blocked: dismiss lasts this visit only */ }
+}
+
+export const canDismiss = (alert) => alert.dismissible !== false;
+
+export function isDismissed(alert, map) {
+  if (!canDismiss(alert)) return false;
+  const stored = map[alert.id];
+  if (!stored) return false;
+  const seen = new Set(stored);
+  return (alert.members || []).every(m => seen.has(m));
+}
 
 // --- Hook ------------------------------------------------------------------
 
@@ -205,6 +244,7 @@ export function useDashboardAlerts() {
   const [alerts, setAlerts] = useState([]);
   const [loading, setLoading] = useState(true);
   const [checkedAt, setCheckedAt] = useState(null);
+  const [dismissedMap, setDismissedMap] = useState(loadDismissed);
 
   const refresh = useCallback(async () => {
     setLoading(true);
@@ -221,6 +261,7 @@ export function useDashboardAlerts() {
         title: "Can't reach the server",
         detail: 'Nothing in the app can load or save right now. If this lasts more than a few minutes, the backend on Railway needs a look.',
         link: null,
+        dismissible: false,
       }]);
       setCheckedAt(new Date());
       setLoading(false);
@@ -253,10 +294,34 @@ export function useDashboardAlerts() {
 
   useEffect(() => { refresh(); }, [refresh]);
 
-  // Badge per dashboard card: how many alerts, and the worst severity.
+  const dismiss = useCallback((alert) => {
+    if (!canDismiss(alert)) return;
+    setDismissedMap((prev) => {
+      // Keep members seen before as well, so a summary that briefly shrank
+      // and grew back with the same cheques stays dismissed.
+      const merged = Array.from(new Set([...(prev[alert.id] || []), ...(alert.members || [])]));
+      const next = { ...prev, [alert.id]: merged };
+      saveDismissed(next);
+      return next;
+    });
+  }, []);
+
+  const restore = useCallback((alert) => {
+    setDismissedMap((prev) => {
+      const next = { ...prev };
+      delete next[alert.id];
+      saveDismissed(next);
+      return next;
+    });
+  }, []);
+
+  const visible = useMemo(() => alerts.filter(a => !isDismissed(a, dismissedMap)), [alerts, dismissedMap]);
+  const dismissed = useMemo(() => alerts.filter(a => isDismissed(a, dismissedMap)), [alerts, dismissedMap]);
+
+  // Badge per dashboard card: how many alerts still showing, and the worst severity.
   const countsByModule = useMemo(() => {
     const out = {};
-    alerts.forEach((a) => {
+    visible.forEach((a) => {
       if (!a.module) return;
       const cur = out[a.module] || { count: 0, severity: 'amber' };
       cur.count += a.count || 1;
@@ -264,9 +329,9 @@ export function useDashboardAlerts() {
       out[a.module] = cur;
     });
     return out;
-  }, [alerts]);
+  }, [visible]);
 
-  return { alerts, loading, checkedAt, refresh, countsByModule };
+  return { alerts: visible, dismissed, dismiss, restore, loading, checkedAt, refresh, countsByModule };
 }
 
 export default useDashboardAlerts;
