@@ -1,6 +1,6 @@
 /**
  * Everything the dashboard's "Needs attention" panel shows, worked out from
- * endpoints that already exist (read-only GETs; nothing here writes).
+ * endpoints that already exist. The only thing it writes is a dismissal.
  *
  * Each alert: { id, group, module, severity, title, detail, link, amount? }
  *   group    'cheques' | 'data' | 'system'
@@ -9,7 +9,9 @@
  *   members  what the alert is about, for dismissing (see below)
  *
  * Dismissing: the user can hide an alert they don't care about. What is
- * stored is the alert's id and its members, in this browser's localStorage.
+ * stored is the alert's id and its members, on the server
+ * (/api/dashboard/dismissed, table dashboard_dismissed_alerts), so every
+ * device hides the same alerts.
  * A dismissed alert stays hidden while every one of its current members was
  * there when it was dismissed; anything new brings it back. So a cheque
  * whose date or amount is edited comes back, and the "older cheques"
@@ -211,21 +213,39 @@ const checkFailed = (name) => ({
   dismissible: false,
 });
 
-// --- Dismissed alerts (this browser only) ----------------------------------
+// --- Dismissed alerts (on the server, shared by every device) --------------
 
-const DISMISSED_KEY = 'dashboardDismissedAlerts';
+const DISMISSED_URL = `${API_BASE}/dashboard/dismissed`;
 
-function loadDismissed() {
+// Before 2026-12-05 dismissals lived in this browser's localStorage. Any
+// left there are sent to the server once, then the local copy is dropped.
+const LEGACY_KEY = 'dashboardDismissedAlerts';
+
+async function uploadLegacyDismissals() {
+  let legacy;
   try {
-    const v = JSON.parse(localStorage.getItem(DISMISSED_KEY) || '{}');
-    return v && typeof v === 'object' && !Array.isArray(v) ? v : {};
+    legacy = JSON.parse(localStorage.getItem(LEGACY_KEY) || 'null');
   } catch {
-    return {};
+    legacy = null;
   }
+  if (!legacy || typeof legacy !== 'object' || Array.isArray(legacy)) {
+    localStorage.removeItem(LEGACY_KEY);
+    return;
+  }
+  await Promise.all(Object.entries(legacy).map(([alertId, members]) => (
+    axios.post(DISMISSED_URL, { alertId, members: Array.isArray(members) ? members.map(String) : [] })
+  )));
+  localStorage.removeItem(LEGACY_KEY); // only once every one has been saved
 }
 
-function saveDismissed(map) {
-  try { localStorage.setItem(DISMISSED_KEY, JSON.stringify(map)); } catch { /* storage full/blocked: dismiss lasts this visit only */ }
+async function fetchDismissed() {
+  try {
+    await uploadLegacyDismissals();
+  } catch (e) {
+    console.warn('Could not move old dismissals to the server (will retry next visit):', e);
+  }
+  const res = await axios.get(DISMISSED_URL);
+  return (res.data && res.data.data) || {};
 }
 
 export const canDismiss = (alert) => alert.dismissible !== false;
@@ -244,7 +264,7 @@ export function useDashboardAlerts() {
   const [alerts, setAlerts] = useState([]);
   const [loading, setLoading] = useState(true);
   const [checkedAt, setCheckedAt] = useState(null);
-  const [dismissedMap, setDismissedMap] = useState(loadDismissed);
+  const [dismissedMap, setDismissedMap] = useState({});
 
   const refresh = useCallback(async () => {
     setLoading(true);
@@ -271,22 +291,26 @@ export function useDashboardAlerts() {
     // One voucher fetch feeds both the cheque and the cheque-date checks.
     const bpvPromise = bpvApi.getAll();
 
-    const [cheques, chequeDates, checkouts, updater] = await Promise.allSettled([
+    const [cheques, chequeDates, checkouts, updater, dismissals] = await Promise.allSettled([
       bpvPromise.then(bpv => buildPdcList(bpv)).then(({ pdcs }) => pdcAlerts(pdcs, today)),
       bpvPromise.then(bpv => unreadableChequeDateAlerts(bpv.data || [])),
       missingCheckoutAlerts(today),
       assistantUpdaterAlerts(today),
+      fetchDismissed(),
     ]);
 
     const take = (result, name) => (
       result.status === 'fulfilled' ? result.value : [checkFailed(name)]
     );
 
+    // If dismissals can't be read, show everything rather than guess.
+    if (dismissals.status === 'fulfilled') setDismissedMap(dismissals.value);
     setAlerts([
       ...take(cheques, 'PDC cheques'),
       ...take(chequeDates, 'cheque dates'),
       ...take(checkouts, 'Time Log'),
       ...take(updater, 'the Assistant self-update'),
+      ...(dismissals.status === 'fulfilled' ? [] : [checkFailed('dismissed alerts')]),
     ]);
     setCheckedAt(new Date());
     setLoading(false);
@@ -294,25 +318,44 @@ export function useDashboardAlerts() {
 
   useEffect(() => { refresh(); }, [refresh]);
 
-  const dismiss = useCallback((alert) => {
+  // Both change the panel straight away, then save; if the save fails the
+  // change is undone and the user told, so the panel never shows a state
+  // the other devices don't have.
+  const dismiss = useCallback(async (alert) => {
     if (!canDismiss(alert)) return;
+    const members = alert.members || [];
+    let before;
     setDismissedMap((prev) => {
-      // Keep members seen before as well, so a summary that briefly shrank
-      // and grew back with the same cheques stays dismissed.
-      const merged = Array.from(new Set([...(prev[alert.id] || []), ...(alert.members || [])]));
-      const next = { ...prev, [alert.id]: merged };
-      saveDismissed(next);
-      return next;
+      before = prev;
+      // Keep members seen before as well (the server does the same union),
+      // so a summary that briefly shrank and grew back stays dismissed.
+      const merged = Array.from(new Set([...(prev[alert.id] || []), ...members]));
+      return { ...prev, [alert.id]: merged };
     });
+    try {
+      const res = await axios.post(DISMISSED_URL, { alertId: alert.id, members });
+      const saved = res.data && res.data.data;
+      if (saved) setDismissedMap(prev => ({ ...prev, ...saved }));
+    } catch (e) {
+      setDismissedMap(before);
+      window.alert("Couldn't dismiss that alert: the server didn't save it. Please try again.");
+    }
   }, []);
 
-  const restore = useCallback((alert) => {
+  const restore = useCallback(async (alert) => {
+    let before;
     setDismissedMap((prev) => {
+      before = prev;
       const next = { ...prev };
       delete next[alert.id];
-      saveDismissed(next);
       return next;
     });
+    try {
+      await axios.delete(`${DISMISSED_URL}/${encodeURIComponent(alert.id)}`);
+    } catch (e) {
+      setDismissedMap(before);
+      window.alert("Couldn't restore that alert: the server didn't save it. Please try again.");
+    }
   }, []);
 
   const visible = useMemo(() => alerts.filter(a => !isDismissed(a, dismissedMap)), [alerts, dismissedMap]);
