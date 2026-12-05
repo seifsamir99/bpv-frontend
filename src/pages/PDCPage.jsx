@@ -4,9 +4,9 @@ import { Link } from 'react-router-dom';
 import PageHeader from '../components/PageHeader';
 import AddChequeModal from '../components/AddChequeModal';
 import DeleteChequeDialog from '../components/DeleteChequeDialog';
-import { isHidden, hideCheque, deleteChequeFromBpv } from '../utils/chequeDelete';
+import { hideCheque, deleteChequeFromBpv } from '../utils/chequeDelete';
+import { buildPdcList } from '../utils/pdcList';
 import axios from 'axios';
-import { bpvApi } from '../services/api';
 
 import { API_BASE as API_BASE_URL } from '../services/apiBase';
 import { parseChequeDate as parseDate } from '../utils/chequeDate';
@@ -83,94 +83,9 @@ export default function PDCPage() {
   const fetchPdcs = async () => {
     try {
       setLoading(true);
-
-      // 1. Fetch all BPV vouchers
-      const bpvResponse = await bpvApi.getAll();
-
-      // 2. Filter PDC type vouchers only
-      const pdcVouchers = (bpvResponse.data || []).filter(v => v.pdcType === 'PDC');
+      const { pdcs: list, pdcVouchers } = await buildPdcList();
       setVouchers(pdcVouchers);
-
-      // 3. Extract PDCs from BPV line items
-      // Group by chequeNo within each voucher and sum amounts (multiple items can share same cheque)
-      const bpvPdcRecords = pdcVouchers.flatMap(voucher => {
-        const itemsWithCheque = (voucher.lineItems || [])
-          .filter(item => item.chequeNo && item.chequeDate);
-
-        const chequeMap = new Map();
-        itemsWithCheque.forEach((item, idx) => {
-          const key = item.chequeNo;
-          if (chequeMap.has(key)) {
-            chequeMap.get(key).amount += parseFloat(item.debit) || 0;
-          } else {
-            chequeMap.set(key, {
-              id: `${voucher.bpvNo}-${idx}`,
-              bpvNo: voucher.bpvNo,
-              bpvDate: voucher.date,
-              company: item.companyName || '',
-              chequeNo: item.chequeNo,
-              chequeDate: item.chequeDate,
-              amount: parseFloat(item.debit) || 0,
-              description: item.description || '',
-              status: 'Not Released', // Default, will be merged with saved status
-              source: 'bpv' // Track source
-            });
-          }
-        });
-
-        return Array.from(chequeMap.values());
-      });
-
-      // 4. Fetch manually added PDCs from PDC Tracker sheet
-      let manualPdcRecords = [];
-      try {
-        const manualResponse = await axios.get(`${API_BASE_URL}/pdc`);
-        if (manualResponse.data.success) {
-          manualPdcRecords = manualResponse.data.data
-            .filter(pdc => pdc.chequeNo && pdc.chequeDate) // Must have cheque info
-            .map(pdc => ({
-              id: `manual-${pdc.id}`,
-              rowIndex: pdc.rowIndex, // Store rowIndex for deletion
-              bpvNo: pdc.bpvNo || '',
-              company: pdc.company || '',
-              chequeNo: pdc.chequeNo,
-              chequeDate: pdc.chequeDate,
-              amount: pdc.amount || 0,
-              description: pdc.description || '',
-              status: pdc.status || 'Not Released',
-              source: 'manual' // Track source
-            }));
-        }
-      } catch (manualErr) {
-        console.warn('Could not fetch manual PDCs:', manualErr);
-      }
-
-      // 5. Merge both sources - BPV records take priority (have correct amounts)
-      // Manual records come first so BPV records overwrite them in the Map
-      const allPdcs = [...manualPdcRecords, ...bpvPdcRecords];
-      const uniquePdcs = Array.from(
-        new Map(allPdcs.map(pdc => [pdc.chequeNo, pdc])).values()
-      );
-
-      // 6. Fetch saved statuses and merge
-      let visiblePdcs = uniquePdcs;
-      try {
-        const statusResponse = await axios.get(`${API_BASE_URL}/pdc/statuses`);
-        if (statusResponse.data.success) {
-          const statusMap = statusResponse.data.data;
-          uniquePdcs.forEach(pdc => {
-            if (statusMap[pdc.chequeNo]) {
-              pdc.status = statusMap[pdc.chequeNo];
-            }
-          });
-          // Cheques the user chose to hide from the tracker (BPV left untouched)
-          visiblePdcs = uniquePdcs.filter(pdc => !isHidden(statusMap, pdc));
-        }
-      } catch (statusErr) {
-        console.warn('Could not fetch PDC statuses:', statusErr);
-      }
-
-      setPdcs(visiblePdcs);
+      setPdcs(list);
     } catch (err) {
       setError(err.message);
     } finally {

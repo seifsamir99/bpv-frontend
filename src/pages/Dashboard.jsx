@@ -1,6 +1,8 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
 import { HiCurrencyDollar, HiUserGroup, HiDocumentText, HiChartBar, HiClipboardCheck, HiClipboardList, HiClock, HiCreditCard, HiReceiptTax, HiLocationMarker, HiBadgeCheck, HiScale, HiOfficeBuilding, HiBookOpen, HiSparkles } from 'react-icons/hi';
+import AlertsPanel from '../components/AlertsPanel';
+import useDashboardAlerts from '../hooks/useDashboardAlerts';
 
 const sections = [
   {
@@ -253,6 +255,8 @@ const sections = [
 ];
 
 export default function Dashboard() {
+  const { alerts, loading: alertsLoading, checkedAt, refresh, countsByModule } = useDashboardAlerts();
+
   return (
     <div className="min-h-screen bg-gradient-to-br from-slate-50 to-slate-100">
       {/* Header */}
@@ -272,6 +276,8 @@ export default function Dashboard() {
 
       {/* Main Content */}
       <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12">
+        <AlertsPanel alerts={alerts} loading={alertsLoading} checkedAt={checkedAt} onRefresh={refresh} />
+
         <div className="mb-8">
           <h2 className="text-xl font-semibold text-slate-700">Select a Module</h2>
           <p className="text-slate-500 mt-1">Choose a section to manage</p>
@@ -281,6 +287,7 @@ export default function Dashboard() {
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
           {sections.map((section) => {
             const IconComponent = section.icon;
+            const badge = countsByModule[section.id];
             if (section.disabled) {
               return (
                 <div
@@ -312,6 +319,16 @@ export default function Dashboard() {
               >
                 {/* Gradient accent bar */}
                 <div className={`h-2 bg-gradient-to-r ${section.gradient}`} />
+
+                {/* Alert count from the "Needs attention" panel */}
+                {badge && (
+                  <span
+                    className={`absolute top-4 right-4 min-w-[1.5rem] h-6 px-2 rounded-full flex items-center justify-center text-xs font-bold text-white shadow ${badge.severity === 'red' ? 'bg-red-500' : 'bg-amber-500'}`}
+                    title={`${badge.count} item${badge.count === 1 ? '' : 's'} need attention`}
+                  >
+                    {badge.count}
+                  </span>
+                )}
 
                 <div className="p-6">
                   {/* Icon */}

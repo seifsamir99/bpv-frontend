@@ -1,0 +1,272 @@
+/**
+ * Everything the dashboard's "Needs attention" panel shows, worked out from
+ * endpoints that already exist (read-only GETs; nothing here writes).
+ *
+ * Each alert: { id, group, module, severity, title, detail, link, amount? }
+ *   group    'cheques' | 'data' | 'system'
+ *   module   the dashboard card it badges: 'pdc' | 'accounts' | 'time-log' | 'assistant-knowledge'
+ *   severity 'red' (act today) | 'amber' (coming up / take a look)
+ *
+ * The checks run side by side with Promise.allSettled, so one that fails
+ * turns into its own "Couldn't check" line instead of blanking the others.
+ */
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import axios from 'axios';
+import { API_BASE } from '../services/apiBase';
+import { bpvApi } from '../services/api';
+import { timeEntriesApi } from '../services/timeEntriesApi';
+import { buildPdcList } from '../utils/pdcList';
+import { parseChequeDate, isUnrepresentable } from '../utils/chequeDate';
+
+const PDC_WINDOW_DAYS = 7;       // amber: due in the next week
+const PDC_OVERDUE_DAYS = 30;     // red: due today or overdue up to a month; older ones are summarised
+const MISSING_CHECKOUT_DAYS = 7; // look this far back for a check-in with no check-out
+const UPDATER_GRACE_DAYS = 2;    // the assistant self-update may run this late before it is flagged
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+// Local midnight, so "days until" counts calendar days, not 24h blocks.
+const startOfDay = (d) => new Date(d.getFullYear(), d.getMonth(), d.getDate());
+const daysBetween = (from, to) => Math.round((startOfDay(to) - startOfDay(from)) / DAY_MS);
+
+const fmtDate = (d) => d.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
+export const fmtAED = (n) => new Intl.NumberFormat('en-AE', {
+  minimumFractionDigits: 2, maximumFractionDigits: 2,
+}).format(n || 0);
+
+const isReleased = (pdc) => pdc.status === 'Released';
+
+// --- Cheques ---------------------------------------------------------------
+
+export function pdcAlerts(pdcs, today) {
+  const alerts = [];
+  const old = [];
+
+  pdcs.forEach((pdc) => {
+    if (isReleased(pdc)) return;
+    const date = parseChequeDate(pdc.chequeDate);
+    if (!date || Number.isNaN(date.getTime())) return; // reported under data errors
+    const days = daysBetween(today, date);
+
+    if (days > PDC_WINDOW_DAYS) return;
+    if (days < -PDC_OVERDUE_DAYS) { old.push(pdc); return; }
+
+    const when = days === 0 ? 'due today'
+      : days < 0 ? `${-days} day${days === -1 ? '' : 's'} overdue`
+      : `in ${days} day${days === 1 ? '' : 's'}`;
+
+    alerts.push({
+      id: `pdc-${pdc.chequeNo}`,
+      group: 'cheques',
+      module: 'pdc',
+      severity: days <= 0 ? 'red' : 'amber',
+      title: `Cheque ${pdc.chequeNo}${pdc.company ? ` · ${pdc.company}` : ''}`,
+      detail: `AED ${fmtAED(pdc.amount)} · ${fmtDate(date)} · ${when}`,
+      link: '/pdc',
+      amount: pdc.amount || 0,
+      sortKey: days,
+    });
+  });
+
+  alerts.sort((a, b) => a.sortKey - b.sortKey);
+
+  if (old.length) {
+    const total = old.reduce((s, p) => s + (p.amount || 0), 0);
+    alerts.push({
+      id: 'pdc-old',
+      group: 'cheques',
+      module: 'pdc',
+      severity: 'amber',
+      title: `${old.length} older cheque${old.length === 1 ? '' : 's'} still Not Released`,
+      detail: `Dated more than ${PDC_OVERDUE_DAYS} days ago · AED ${fmtAED(total)} · mark them Released on the PDC Tracker if they were paid`,
+      link: '/pdc',
+      count: old.length,
+      sortKey: Infinity,
+    });
+  }
+  return alerts;
+}
+
+// --- Data errors -----------------------------------------------------------
+
+// A cheque number with a date nothing can read is dropped from every PDC/CDC
+// month view without a word, so the cheque just goes missing.
+export function unreadableChequeDateAlerts(vouchers) {
+  const bad = [];
+  vouchers.forEach((v) => {
+    (v.lineItems || []).forEach((item) => {
+      if (!item.chequeNo) return;
+      const raw = item.chequeDate;
+      // A blank date is not flagged: security cheques (e.g. 1184/1185 held
+      // by Sumer) are deliberately undated. Only a date someone typed and
+      // nothing can read is an error.
+      if (!raw || !String(raw).trim()) return;
+      if (isUnrepresentable(raw)) bad.push({ bpvNo: v.bpvNo, chequeNo: item.chequeNo, raw });
+    });
+  });
+  if (!bad.length) return [];
+
+  const list = bad.map(b => `BPV #${b.bpvNo} chq ${b.chequeNo} "${b.raw}"`).join(' · ');
+  return [{
+    id: 'data-cheque-dates',
+    group: 'data',
+    module: 'accounts',
+    severity: 'amber',
+    title: `${bad.length} cheque date${bad.length === 1 ? '' : 's'} can't be read`,
+    detail: `These cheques don't show in any PDC/CDC month until the date is fixed: ${list}`,
+    link: '/bpv',
+    count: bad.length,
+  }];
+}
+
+export async function missingCheckoutAlerts(today) {
+  const months = [[today.getFullYear(), today.getMonth() + 1]];
+  const back = new Date(today.getTime() - MISSING_CHECKOUT_DAYS * DAY_MS);
+  if (back.getMonth() !== today.getMonth()) {
+    months.push([back.getFullYear(), back.getMonth() + 1]);
+  }
+
+  const responses = await Promise.all(months.map(([y, m]) => timeEntriesApi.getAll(y, m)));
+  const entries = responses.flatMap(r => (r && r.data) || []);
+
+  return entries
+    .filter((e) => {
+      if (!e.checkInAt || e.checkOutAt || e.status) return false;
+      const [y, m, d] = e.entryDate.split('-').map(Number);
+      const days = daysBetween(new Date(y, m - 1, d), today);
+      return days >= 1 && days <= MISSING_CHECKOUT_DAYS; // today isn't over yet
+    })
+    .sort((a, b) => a.entryDate.localeCompare(b.entryDate))
+    .map((e) => {
+      const [y, m, d] = e.entryDate.split('-').map(Number);
+      const checkIn = new Date(e.checkInAt).toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' });
+      return {
+        id: `checkout-${e.id}`,
+        group: 'data',
+        module: 'time-log',
+        severity: 'amber',
+        title: `${e.name}: no check-out`,
+        detail: `${fmtDate(new Date(y, m - 1, d))} · checked in ${checkIn} · add the check-out with the pencil on Time Log`,
+        link: '/time-log',
+      };
+    });
+}
+
+// --- System ----------------------------------------------------------------
+
+export async function assistantUpdaterAlerts(today) {
+  const res = await axios.get(`${API_BASE}/assistant/updates`);
+  const s = res.data || {};
+  const alerts = [];
+  const lastFinished = (s.runs || []).find(r => r.status !== 'running');
+
+  if (lastFinished && lastFinished.status !== 'done') {
+    alerts.push({
+      id: 'sys-updater-failed',
+      group: 'system',
+      module: 'assistant-knowledge',
+      severity: 'red',
+      title: 'Newell Assistant self-update failed',
+      detail: `${fmtDate(new Date(lastFinished.startedAt))}${lastFinished.error ? ` · ${lastFinished.error}` : ''}`,
+      link: '/assistant-knowledge',
+    });
+  }
+
+  if (!s.running && s.nextDue) {
+    const late = daysBetween(new Date(s.nextDue), today);
+    if (late > UPDATER_GRACE_DAYS) {
+      alerts.push({
+        id: 'sys-updater-late',
+        group: 'system',
+        module: 'assistant-knowledge',
+        severity: 'amber',
+        title: `Newell Assistant self-update is ${late} days late`,
+        detail: `It was due ${fmtDate(new Date(s.nextDue))}. Open Assistant Knowledge and press "Check now"`,
+        link: '/assistant-knowledge',
+      });
+    }
+  }
+  return alerts;
+}
+
+const checkFailed = (name) => ({
+  id: `sys-check-${name}`,
+  group: 'system',
+  module: null,
+  severity: 'amber',
+  title: `Couldn't check ${name}`,
+  detail: 'The server answered with an error. Refresh to try again.',
+  link: null,
+});
+
+// --- Hook ------------------------------------------------------------------
+
+export function useDashboardAlerts() {
+  const [alerts, setAlerts] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [checkedAt, setCheckedAt] = useState(null);
+
+  const refresh = useCallback(async () => {
+    setLoading(true);
+    const today = startOfDay(new Date());
+
+    try {
+      await axios.get(`${API_BASE}/health`, { timeout: 15000 });
+    } catch {
+      setAlerts([{
+        id: 'sys-backend-down',
+        group: 'system',
+        module: null,
+        severity: 'red',
+        title: "Can't reach the server",
+        detail: 'Nothing in the app can load or save right now. If this lasts more than a few minutes, the backend on Railway needs a look.',
+        link: null,
+      }]);
+      setCheckedAt(new Date());
+      setLoading(false);
+      return;
+    }
+
+    // One voucher fetch feeds both the cheque and the cheque-date checks.
+    const bpvPromise = bpvApi.getAll();
+
+    const [cheques, chequeDates, checkouts, updater] = await Promise.allSettled([
+      bpvPromise.then(bpv => buildPdcList(bpv)).then(({ pdcs }) => pdcAlerts(pdcs, today)),
+      bpvPromise.then(bpv => unreadableChequeDateAlerts(bpv.data || [])),
+      missingCheckoutAlerts(today),
+      assistantUpdaterAlerts(today),
+    ]);
+
+    const take = (result, name) => (
+      result.status === 'fulfilled' ? result.value : [checkFailed(name)]
+    );
+
+    setAlerts([
+      ...take(cheques, 'PDC cheques'),
+      ...take(chequeDates, 'cheque dates'),
+      ...take(checkouts, 'Time Log'),
+      ...take(updater, 'the Assistant self-update'),
+    ]);
+    setCheckedAt(new Date());
+    setLoading(false);
+  }, []);
+
+  useEffect(() => { refresh(); }, [refresh]);
+
+  // Badge per dashboard card: how many alerts, and the worst severity.
+  const countsByModule = useMemo(() => {
+    const out = {};
+    alerts.forEach((a) => {
+      if (!a.module) return;
+      const cur = out[a.module] || { count: 0, severity: 'amber' };
+      cur.count += a.count || 1;
+      if (a.severity === 'red') cur.severity = 'red';
+      out[a.module] = cur;
+    });
+    return out;
+  }, [alerts]);
+
+  return { alerts, loading, checkedAt, refresh, countsByModule };
+}
+
+export default useDashboardAlerts;
