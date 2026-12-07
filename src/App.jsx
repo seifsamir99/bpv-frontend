@@ -9,6 +9,7 @@ import MonthEndPage from './pages/MonthEndPage';
 import PayrollPage from './pages/PayrollPage';
 import PDCPage from './pages/PDCPage';
 import CDCPage from './pages/CDCPage';
+import ChequeReleasePage from './pages/ChequeReleasePage';
 import LPOPage from './pages/LPOPage';
 import JobOrderPage from './pages/JobOrderPage';
 import PaymentCertPage from './pages/PaymentCertPage';
@@ -39,6 +40,7 @@ export default function App() {
         <Route path="/payroll" element={<PayrollPage />} />
         <Route path="/pdc" element={<PDCPage />} />
         <Route path="/cdc" element={<CDCPage />} />
+        <Route path="/cheque-release" element={<ChequeReleasePage />} />
         <Route path="/lpo" element={<LPOPage />} />
         <Route path="/job-order" element={<JobOrderPage />} />
         <Route path="/payment-cert" element={<PaymentCertPage />} />

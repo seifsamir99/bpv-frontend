@@ -1,6 +1,6 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
-import { HiCurrencyDollar, HiUserGroup, HiDocumentText, HiChartBar, HiClipboardCheck, HiClipboardList, HiClock, HiCreditCard, HiReceiptTax, HiLocationMarker, HiBadgeCheck, HiScale, HiOfficeBuilding, HiBookOpen, HiSparkles } from 'react-icons/hi';
+import { HiCurrencyDollar, HiUserGroup, HiDocumentText, HiChartBar, HiClipboardCheck, HiClipboardList, HiClock, HiCreditCard, HiReceiptTax, HiLocationMarker, HiBadgeCheck, HiScale, HiOfficeBuilding, HiBookOpen, HiSparkles, HiCash } from 'react-icons/hi';
 import AlertsPanel from '../components/AlertsPanel';
 import useDashboardAlerts from '../hooks/useDashboardAlerts';
 
@@ -133,6 +133,19 @@ const sections = [
     hoverGradient: 'hover:from-rose-600 hover:to-rose-700',
     iconBg: 'bg-rose-100',
     iconColor: 'text-rose-600',
+    disabled: false,
+  },
+  {
+    id: 'cheque-release',
+    title: 'Cheque Release',
+    description: "This month's PDC + CDC cheques, released or not",
+    icon: HiCash,
+    path: '/cheque-release',
+    color: 'emerald',
+    gradient: 'from-emerald-500 to-emerald-600',
+    hoverGradient: 'hover:from-emerald-600 hover:to-emerald-700',
+    iconBg: 'bg-emerald-100',
+    iconColor: 'text-emerald-600',
     disabled: false,
   },
   {
