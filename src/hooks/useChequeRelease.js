@@ -40,7 +40,8 @@ export default function useChequeRelease() {
     setToken(await resetManagerLinkToken());
   };
 
-  const managerLink = token ? `${CHECKIN_BASE_URL}/cheques/${token}` : '';
+  // /c/ is bpv-checkin's short form of /cheques/
+  const managerLink = token ? `${CHECKIN_BASE_URL}/c/${token}` : '';
 
   return { period, setPeriod, shiftMonth, data, loading, error, reload: load, managerLink, resetLink };
 }
