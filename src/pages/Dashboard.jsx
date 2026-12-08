@@ -1,6 +1,6 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
-import { HiCurrencyDollar, HiUserGroup, HiDocumentText, HiChartBar, HiClipboardCheck, HiClipboardList, HiClock, HiCreditCard, HiReceiptTax, HiLocationMarker, HiBadgeCheck, HiScale, HiOfficeBuilding, HiBookOpen, HiSparkles, HiCash } from 'react-icons/hi';
+import { HiCurrencyDollar, HiUserGroup, HiDocumentText, HiChartBar, HiClipboardCheck, HiClipboardList, HiClock, HiCreditCard, HiReceiptTax, HiLocationMarker, HiBadgeCheck, HiScale, HiOfficeBuilding, HiBookOpen, HiSparkles, HiCash, HiCube } from 'react-icons/hi';
 import AlertsPanel from '../components/AlertsPanel';
 import useDashboardAlerts from '../hooks/useDashboardAlerts';
 
@@ -159,6 +159,19 @@ const sections = [
     hoverGradient: 'hover:from-teal-600 hover:to-teal-700',
     iconBg: 'bg-teal-100',
     iconColor: 'text-teal-600',
+    disabled: false,
+  },
+  {
+    id: 'materials',
+    title: 'Materials Library',
+    description: 'Every material from your LPOs, by category',
+    icon: HiCube,
+    path: '/materials',
+    color: 'sky',
+    gradient: 'from-sky-500 to-sky-600',
+    hoverGradient: 'hover:from-sky-600 hover:to-sky-700',
+    iconBg: 'bg-sky-100',
+    iconColor: 'text-sky-600',
     disabled: false,
   },
   {
