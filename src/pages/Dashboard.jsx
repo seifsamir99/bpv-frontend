@@ -1,6 +1,6 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
-import { HiCurrencyDollar, HiUserGroup, HiDocumentText, HiChartBar, HiClipboardCheck, HiClipboardList, HiClock, HiCreditCard, HiReceiptTax, HiLocationMarker, HiBadgeCheck, HiScale, HiOfficeBuilding, HiBookOpen, HiSparkles, HiCash, HiCube } from 'react-icons/hi';
+import { HiCurrencyDollar, HiUserGroup, HiDocumentText, HiChartBar, HiClipboardCheck, HiClipboardList, HiClock, HiCreditCard, HiReceiptTax, HiLocationMarker, HiBadgeCheck, HiScale, HiOfficeBuilding, HiBookOpen, HiSparkles, HiCash, HiCube, HiInbox } from 'react-icons/hi';
 import AlertsPanel from '../components/AlertsPanel';
 import useDashboardAlerts from '../hooks/useDashboardAlerts';
 
@@ -172,6 +172,19 @@ const sections = [
     hoverGradient: 'hover:from-sky-600 hover:to-sky-700',
     iconBg: 'bg-sky-100',
     iconColor: 'text-sky-600',
+    disabled: false,
+  },
+  {
+    id: 'material-requests',
+    title: 'Material Requests',
+    description: 'What site engineers asked for; material list PDF for supplier quotes',
+    icon: HiInbox,
+    path: '/material-requests',
+    color: 'cyan',
+    gradient: 'from-cyan-500 to-cyan-600',
+    hoverGradient: 'hover:from-cyan-600 hover:to-cyan-700',
+    iconBg: 'bg-cyan-100',
+    iconColor: 'text-cyan-600',
     disabled: false,
   },
   {

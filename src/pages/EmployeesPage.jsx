@@ -1,5 +1,6 @@
 import React, { useState, useMemo, useEffect } from 'react';
-import { HiUserGroup, HiPlus, HiSearch, HiFilter, HiPencil, HiTrash, HiX, HiExclamationCircle, HiSwitchHorizontal, HiRefresh, HiLink, HiCheck, HiClipboardList, HiLocationMarker } from 'react-icons/hi';
+import { HiUserGroup, HiPlus, HiSearch, HiFilter, HiPencil, HiTrash, HiX, HiExclamationCircle, HiSwitchHorizontal, HiRefresh, HiLink, HiCheck, HiClipboardList, HiLocationMarker, HiCube } from 'react-icons/hi';
+import { setMaterialRequestAccess } from '../services/materialRequestsApi';
 import axios from 'axios';
 import PageHeader from '../components/PageHeader';
 import SlideOutPanel from '../components/SlideOutPanel';
@@ -62,6 +63,24 @@ export default function EmployeesPage() {
       refresh();
     } catch (err) {
       alert(err.response?.data?.error || 'Could not change check-in access');
+    }
+  };
+
+  const handleCopyMaterialsLink = (employee) => {
+    navigator.clipboard.writeText(`${CHECKIN_BASE_URL}/m/${employee.checkinToken}`);
+    setCopiedId(`mr-${employee.employeeId}`);
+    setTimeout(() => setCopiedId(null), 1500);
+  };
+
+  // Who may request materials at /m/<token> (picks from the Materials Library,
+  // never sees prices). Uses the same personal token as the other links.
+  const handleToggleMaterialRequest = async (employee) => {
+    const on = !employee.materialRequestEnabled;
+    try {
+      await setMaterialRequestAccess(employee.employeeId, on);
+      refresh();
+    } catch (err) {
+      alert(err.message);
     }
   };
 
@@ -451,6 +470,33 @@ export default function EmployeesPage() {
                             title="Copy Labour Sheet Link"
                           >
                             {copiedId === `crew-${employee.employeeId}` ? (
+                              <HiCheck className="w-4 h-4 text-emerald-600" />
+                            ) : (
+                              <HiLink className="w-4 h-4" />
+                            )}
+                          </button>
+                        )}
+                        <button
+                          onClick={() => handleToggleMaterialRequest(employee)}
+                          className={`p-2 rounded-lg transition-colors ${
+                            employee.materialRequestEnabled
+                              ? 'text-cyan-600 bg-cyan-50 hover:bg-cyan-100'
+                              : 'text-slate-300 hover:text-cyan-600 hover:bg-cyan-50'
+                          }`}
+                          title={employee.materialRequestEnabled
+                            ? 'Can request materials — click to remove access'
+                            : 'Let this person request materials from the library'}
+                        >
+                          <HiCube className="w-4 h-4" />
+                        </button>
+                        {employee.materialRequestEnabled && (
+                          <button
+                            onClick={() => handleCopyMaterialsLink(employee)}
+                            disabled={!employee.checkinToken}
+                            className="p-2 text-slate-400 hover:text-cyan-600 hover:bg-cyan-50 rounded-lg transition-colors disabled:opacity-30"
+                            title="Copy Material Request Link"
+                          >
+                            {copiedId === `mr-${employee.employeeId}` ? (
                               <HiCheck className="w-4 h-4 text-emerald-600" />
                             ) : (
                               <HiLink className="w-4 h-4" />

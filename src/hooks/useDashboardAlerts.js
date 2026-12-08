@@ -3,8 +3,8 @@
  * endpoints that already exist. The only thing it writes is a dismissal.
  *
  * Each alert: { id, group, module, severity, title, detail, link, amount? }
- *   group    'cheques' | 'data' | 'system'
- *   module   the dashboard card it badges: 'pdc' | 'accounts' | 'time-log' | 'assistant-knowledge'
+ *   group    'requests' | 'cheques' | 'data' | 'system'
+ *   module   the dashboard card it badges: 'material-requests' | 'pdc' | 'accounts' | 'time-log' | 'assistant-knowledge'
  *   severity 'red' (act today) | 'amber' (coming up / take a look)
  *   members  what the alert is about, for dismissing (see below)
  *
@@ -163,6 +163,25 @@ export async function missingCheckoutAlerts(today) {
     });
 }
 
+// --- Material requests -------------------------------------------------------
+
+// One line per request a site engineer sent that the office hasn't handled
+// yet (status New). It leaves by itself once the status changes.
+export async function materialRequestAlerts() {
+  const res = await axios.get(`${API_BASE}/material-requests`, { params: { status: 'new' } });
+  const requests = (res.data && res.data.data && res.data.data.requests) || [];
+  return requests.map(r => ({
+    id: `mr-${r.requestNo}`,
+    group: 'requests',
+    module: 'material-requests',
+    severity: 'amber',
+    title: `${r.requestNo} from ${r.engineerName}: ${r.items.length} item${r.items.length === 1 ? '' : 's'} for ${r.site}`,
+    detail: `Sent ${fmtDate(new Date(r.createdAt))}${r.note ? ` · "${r.note}"` : ''}`,
+    link: '/material-requests',
+    members: [r.requestNo],
+  }));
+}
+
 // --- System ----------------------------------------------------------------
 
 export async function assistantUpdaterAlerts(today) {
@@ -291,7 +310,8 @@ export function useDashboardAlerts() {
     // One voucher fetch feeds both the cheque and the cheque-date checks.
     const bpvPromise = bpvApi.getAll();
 
-    const [cheques, chequeDates, checkouts, updater, dismissals] = await Promise.allSettled([
+    const [requests, cheques, chequeDates, checkouts, updater, dismissals] = await Promise.allSettled([
+      materialRequestAlerts(),
       bpvPromise.then(bpv => buildPdcList(bpv)).then(({ pdcs }) => pdcAlerts(pdcs, today)),
       bpvPromise.then(bpv => unreadableChequeDateAlerts(bpv.data || [])),
       missingCheckoutAlerts(today),
@@ -306,6 +326,7 @@ export function useDashboardAlerts() {
     // If dismissals can't be read, show everything rather than guess.
     if (dismissals.status === 'fulfilled') setDismissedMap(dismissals.value);
     setAlerts([
+      ...take(requests, 'material requests'),
       ...take(cheques, 'PDC cheques'),
       ...take(chequeDates, 'cheque dates'),
       ...take(checkouts, 'Time Log'),
