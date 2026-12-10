@@ -103,7 +103,8 @@ export default function PayrollPage() {
 
   // Extra charges added under the totals row (bank transfer fee, WPS charges…).
   // Screen/print only — these are not employee pay, so they are never written
-  // to the payroll table. Shape: { id, label, amount }
+  // to the payroll table. Shape: { id, label, amount, payBy: 'Bank' | 'Cash' }
+  // (drafts saved before payBy existed have none: they count as Bank).
   const [extras, setExtras] = useState([]);
 
   // "Absent x2" marks: absent days picked here that cost a labourer TWO days'
@@ -554,7 +555,7 @@ export default function PayrollPage() {
   const addExtra = () => {
     setExtras(prev => [
       ...prev,
-      { id: `x${Date.now()}${prev.length}`, label: '', amount: 0 },
+      { id: `x${Date.now()}${prev.length}`, label: '', amount: 0, payBy: 'Bank' },
     ]);
   };
 
@@ -570,6 +571,13 @@ export default function PayrollPage() {
     () => extras.reduce((sum, x) => sum + (parseFloat(x.amount) || 0), 0),
     [extras]
   );
+  // The same charges split by how they are paid, so the Bank Transfer and
+  // Cash totals say how much actually goes out each way.
+  const extrasCash = useMemo(
+    () => extras.reduce((sum, x) => sum + (x.payBy === 'Cash' ? (parseFloat(x.amount) || 0) : 0), 0),
+    [extras]
+  );
+  const extrasBank = extrasTotal - extrasCash;
 
   // Check if a field has been modified
   const isFieldModified = (employeeId, field) => {
@@ -775,6 +783,8 @@ export default function PayrollPage() {
     // Only charges that actually carry a value reach paper
     const printExtras = extraCharges.filter(x => (parseFloat(x.amount) || 0) !== 0);
     const printExtrasTotal = printExtras.reduce((s, x) => s + (parseFloat(x.amount) || 0), 0);
+    const printExtrasCash = printExtras.reduce((s, x) => s + (x.payBy === 'Cash' ? (parseFloat(x.amount) || 0) : 0), 0);
+    const printExtrasBank = printExtrasTotal - printExtrasCash;
 
     const t = rows.reduce((a, r) => ({
       paidDays: a.paidDays + (r.paidDays || 0),
@@ -808,7 +818,7 @@ export default function PayrollPage() {
     const printCols = leadCols + 8 + (includeSalBF ? 1 : 0);
 
     const extraRows = printExtras.map(x => `<tr>
-      <td colspan="${printCols - 2}" class="l">${esc(x.label || 'Extra charge')}</td>
+      <td colspan="${printCols - 2}" class="l">${esc(x.label || 'Extra charge')} (${x.payBy === 'Cash' ? 'Cash' : 'Bank Transfer'})</td>
       <td class="net">${fmt(parseFloat(x.amount) || 0)}</td><td></td>
     </tr>`).join('');
 
@@ -857,8 +867,8 @@ export default function PayrollPage() {
     </tr>${extraRows}${grandTotalRow}</tfoot>
   </table>
   <div class="summary">
-    <span>Bank Transfer: <b>${fmt(t.bank)} AED</b></span>
-    <span>Cash: <b>${fmt(t.cash)} AED</b></span>
+    <span>Bank Transfer: <b>${fmt(t.bank + printExtrasBank)} AED</b>${printExtrasBank ? ` (incl. ${fmt(printExtrasBank)} extras)` : ''}</span>
+    <span>Cash: <b>${fmt(t.cash + printExtrasCash)} AED</b>${printExtrasCash ? ` (incl. ${fmt(printExtrasCash)} extras)` : ''}</span>
     ${printExtras.length > 0 ? `<span>Extra Charges: <b>${fmt(printExtrasTotal)} AED</b></span>` : ''}
     <span>Grand Total: <b>${fmt(t.netSalary + printExtrasTotal)} AED</b></span>
   </div>
@@ -1032,7 +1042,12 @@ export default function PayrollPage() {
       const label = method === 'Cash' ? 'Cash Payments (Labour + Staff)'
         : method === 'Bank' ? 'Bank Transfers (Labour + Staff)'
         : 'All Employees (Labour + Staff)';
-      printSheet(rows, label, { showType: true });
+      // The page's extra charges (pension, transfer fee…) go on the sheet of
+      // the way they are paid: Cash sheet gets the cash ones, Bank the rest.
+      const extraCharges = method
+        ? extras.filter(x => ((x.payBy || 'Bank') === 'Cash' ? 'Cash' : 'Bank') === method)
+        : extras;
+      printSheet(rows, label, { showType: true, extraCharges });
     } catch (err) {
       setSaveError(err.response?.data?.error || err.message);
     }
@@ -1580,15 +1595,19 @@ export default function PayrollPage() {
             {/* Bank vs Cash breakdown */}
             <div className="bg-white rounded-lg border border-blue-100 shadow-sm p-3">
               <div className="text-xs text-blue-500">Bank Transfer</div>
-              <div className="text-lg font-bold text-blue-600">{fmt(totals.bankSalary)}</div>
-              <div className="text-xs text-blue-400">{totals.bankCount} people</div>
+              <div className="text-lg font-bold text-blue-600">{fmt(totals.bankSalary + extrasBank)}</div>
+              <div className="text-xs text-blue-400">
+                {totals.bankCount} people{extrasBank ? ` + ${fmt(extrasBank)} extras` : ''}
+              </div>
             </div>
             <div className="bg-yellow-50 rounded-lg border border-yellow-300 shadow-sm p-3">
               <div className="text-xs text-yellow-600 flex items-center gap-1">
                 <HiCash className="w-3 h-3" /> Cash
               </div>
-              <div className="text-lg font-bold text-yellow-700">{fmt(totals.cashSalary)}</div>
-              <div className="text-xs text-yellow-500">{totals.cashCount} people</div>
+              <div className="text-lg font-bold text-yellow-700">{fmt(totals.cashSalary + extrasCash)}</div>
+              <div className="text-xs text-yellow-500">
+                {totals.cashCount} people{extrasCash ? ` + ${fmt(extrasCash)} extras` : ''}
+              </div>
             </div>
           </div>
         )}
@@ -1799,6 +1818,27 @@ export default function PayrollPage() {
                               placeholder="Extra charge (e.g. Bank transfer fee)"
                               className="input-field text-sm"
                             />
+                          </div>
+                          {/* How this charge is paid: counts into the Bank Transfer or Cash total */}
+                          <div className="flex rounded-lg border border-slate-200 overflow-hidden text-xs font-medium">
+                            {[{ value: 'Bank', label: 'Transfer' }, { value: 'Cash', label: 'Cash' }].map(opt => {
+                              const active = (x.payBy || 'Bank') === opt.value;
+                              return (
+                                <button
+                                  key={opt.value}
+                                  type="button"
+                                  onClick={() => updateExtra(x.id, 'payBy', opt.value)}
+                                  className={`px-3 py-1.5 transition-colors ${
+                                    active
+                                      ? opt.value === 'Cash' ? 'bg-yellow-400 text-yellow-900' : 'bg-emerald-500 text-white'
+                                      : 'bg-white text-slate-500 hover:bg-slate-50'
+                                  }`}
+                                >
+                                  {opt.value === 'Cash' && <HiCash className="w-3 h-3 inline mr-1" />}
+                                  {opt.label}
+                                </button>
+                              );
+                            })}
                           </div>
                         </div>
                       </td>
