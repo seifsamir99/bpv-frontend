@@ -102,9 +102,9 @@ export default function PayrollPage() {
   const [paymentFilter, setPaymentFilter] = useState('all'); // 'all' | 'bank' | 'cash'
 
   // Extra charges added under the totals row (bank transfer fee, WPS charges…).
-  // Screen/print only — these are not employee pay, so they are never written
-  // to the payroll table. Shape: { id, label, amount, payBy: 'Bank' | 'Cash' }
-  // (drafts saved before payBy existed have none: they count as Bank).
+  // Not employee pay, so never written to the payroll table: they live in
+  // payroll_extras, one list per month, saved as they are edited (see
+  // changeExtras). Shape: { id, label, amount, payBy: 'Bank' | 'Cash' }.
   const [extras, setExtras] = useState([]);
 
   // "Absent x2" marks: absent days picked here that cost a labourer TWO days'
@@ -305,6 +305,18 @@ export default function PayrollPage() {
     setCalcAdjustments(null);
   }, [selectedType, selectedMonth, selectedYear]);
 
+  // Extra charges are stored per payroll month on the server (they used to
+  // live only in the local draft, so a reload after Save lost them). Load the
+  // month's list whenever the period changes; the effect above has just
+  // cleared it.
+  useEffect(() => {
+    let cancelled = false;
+    axios.get(`${API_BASE_URL}/payroll/extras`, { params: { month: selectedMonth, year: selectedYear } })
+      .then(res => { if (!cancelled && res.data.success) setExtras(res.data.data || []); })
+      .catch(err => console.error('Error loading extra charges:', err));
+    return () => { cancelled = true; };
+  }, [selectedType, selectedMonth, selectedYear]);
+
   // Cash marks are month-specific — reset them when the month changes
   useEffect(() => {
     setCashEmployees(new Set());
@@ -389,10 +401,10 @@ export default function PayrollPage() {
   // edits are cleared, which used to copy one month's edits into another's draft.
   useEffect(() => {
     if (resultsPeriodKey !== periodKey) return;
-    if (Object.keys(overrides).length > 0 || cashEmployees.size > 0 || extras.length > 0) {
-      saveDraft(overrides, selectedIds, cashEmployees, extras);
+    if (Object.keys(overrides).length > 0 || cashEmployees.size > 0) {
+      saveDraft(overrides, selectedIds, cashEmployees);
     }
-  }, [overrides, selectedIds, cashEmployees, extras, saveDraft, resultsPeriodKey, periodKey]);
+  }, [overrides, selectedIds, cashEmployees, saveDraft, resultsPeriodKey, periodKey]);
 
   // --- Calculate ---
   // Pure calc for the current type; labour rows get the Absent x2 marks.
@@ -460,9 +472,9 @@ export default function PayrollPage() {
 
     // Check for saved draft first (local storage)
     const draft = loadDraft();
-    if (draft && (Object.keys(draft.overrides || {}).length > 0 || (draft.cashEmployeeIds || []).length > 0 || (draft.extras || []).length > 0)) {
+    // Extra charges are not part of the draft any more: they come from the server
+    if (draft && (Object.keys(draft.overrides || {}).length > 0 || (draft.cashEmployeeIds || []).length > 0)) {
       setOverrides(draft.overrides || {});
-      setExtras(draft.extras || []);
       const restoredIds = (draft.selectedIds || []).filter(id => validIds.includes(id));
       setSelectedIds(new Set(restoredIds.length > 0 ? restoredIds : validIds));
       const restoredCash = (draft.cashEmployeeIds || []).filter(id => validIds.map(String).includes(String(id)));
@@ -489,7 +501,6 @@ export default function PayrollPage() {
       // Select all by default
       setSelectedIds(new Set(validIds));
       setOverrides({});
-      setExtras([]);
     }
 
     setSaveSuccess(null);
@@ -564,19 +575,34 @@ export default function PayrollPage() {
   };
 
   // --- Extra charges (rows under the total) ---
+  // Every change is saved to the server for the month it was made in, a moment
+  // after the last keystroke, so they survive a reload and show on any computer.
+  const extrasSaveTimer = useRef(null);
+  const changeExtras = (fn) => {
+    const next = fn(extras);
+    setExtras(next);
+    const month = selectedMonth;
+    const year = selectedYear;
+    clearTimeout(extrasSaveTimer.current);
+    extrasSaveTimer.current = setTimeout(() => {
+      axios.put(`${API_BASE_URL}/payroll/extras`, { month, year, items: next })
+        .catch(err => setSaveError(`Extra charges not saved: ${err.response?.data?.error || err.message}`));
+    }, 400);
+  };
+
   const addExtra = () => {
-    setExtras(prev => [
+    changeExtras(prev => [
       ...prev,
       { id: `x${Date.now()}${prev.length}`, label: '', amount: 0, payBy: 'Bank' },
     ]);
   };
 
   const updateExtra = (id, field, value) => {
-    setExtras(prev => prev.map(x => (x.id === id ? { ...x, [field]: value } : x)));
+    changeExtras(prev => prev.map(x => (x.id === id ? { ...x, [field]: value } : x)));
   };
 
   const removeExtra = (id) => {
-    setExtras(prev => prev.filter(x => x.id !== id));
+    changeExtras(prev => prev.filter(x => x.id !== id));
   };
 
   const extrasTotal = useMemo(
@@ -1181,7 +1207,7 @@ export default function PayrollPage() {
 
             <div className="flex gap-2 items-center">
               {/* Draft indicator */}
-              {hasDraft && (Object.keys(overrides).length > 0 || cashEmployees.size > 0 || extras.length > 0) && (
+              {hasDraft && (Object.keys(overrides).length > 0 || cashEmployees.size > 0) && (
                 <div className="flex items-center gap-2 text-xs text-amber-600 bg-amber-50 px-3 py-1.5 rounded-full border border-amber-200">
                   <div className="w-2 h-2 bg-amber-500 rounded-full animate-pulse" />
                   <span>Draft saved</span>
@@ -1190,7 +1216,6 @@ export default function PayrollPage() {
                       clearDraft();
                       setOverrides({});
                       setCashEmployees(new Set());
-                      setExtras([]);
                       if (payrollResults) {
                         setSelectedIds(new Set(payrollResults.map(r => r.employeeId)));
                       }
@@ -1815,7 +1840,7 @@ export default function PayrollPage() {
                     <td className="px-3 py-3 text-right font-bold text-orange-700 text-base">{fmt(totals?.netSalary || 0)}</td>
                   </tr>
 
-                  {/* Extra charges — transfer fees etc. Screen/print only, never saved with the payroll rows. */}
+                  {/* Extra charges — transfer fees etc. Saved per month in payroll_extras, not with the payroll rows. */}
                   {extras.map(x => (
                     <tr key={x.id} className="bg-white">
                       <td className="px-3 py-2"></td>
