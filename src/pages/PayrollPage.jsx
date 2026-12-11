@@ -310,6 +310,18 @@ export default function PayrollPage() {
     setCashEmployees(new Set());
   }, [selectedMonth, selectedYear]);
 
+  // A saved payroll row from the API, tagged with its type. The backend stores
+  // salary_before_ot for labour only, so for a staff row it is worked back from
+  // the saved figures (net is rounded to whole AED: can be off by up to 0.50).
+  const savedRow = (r, empType) => ({
+    ...r,
+    empType,
+    ...(empType === 'staff' ? {
+      salaryBeforeOT: Math.round(((parseFloat(r.netSalary) || 0) + (parseFloat(r.deductionAmount) || 0)
+        - (parseFloat(r.otPay) || 0) - (parseFloat(r.bonus) || 0)) * 100) / 100,
+    } : {}),
+  });
+
   // Fetch saved payroll for the selected period. For the All view this pulls
   // labour + staff and merges them (labour first); every row gets empType.
   const fetchSavedPayroll = async () => {
@@ -326,17 +338,7 @@ export default function PayrollPage() {
       const { res, t } = item;
       if (res.data.success && res.data.data && res.data.data.length > 0) {
         if (res.data.savedFromSheet) anySaved = true;
-        rows = rows.concat(res.data.data.map(r => ({
-          ...r,
-          empType: t,
-          // The backend stores salary_before_ot for labour only. For a saved
-          // staff row, work it back from the saved figures (net is rounded to
-          // whole AED, so this can be off by up to 0.50).
-          ...(t === 'staff' ? {
-            salaryBeforeOT: Math.round(((parseFloat(r.netSalary) || 0) + (parseFloat(r.deductionAmount) || 0)
-              - (parseFloat(r.otPay) || 0) - (parseFloat(r.bonus) || 0)) * 100) / 100,
-          } : {}),
-        })));
+        rows = rows.concat(res.data.data.map(r => savedRow(r, t)));
       }
     }
     return { rows, anySaved };
@@ -788,7 +790,7 @@ export default function PayrollPage() {
 
   // --- Print payroll sheets (browser print dialog → paper or PDF) ---
   // rows must carry a `payBy` ('Cash' | 'Bank') and optionally `empType`.
-  const printSheet = (rows, subtitle, { includeSalBF = false, showType = false, extraCharges = [] } = {}) => {
+  const printSheet = (rows, subtitle, { showType = false, extraCharges = [] } = {}) => {
     if (rows.length === 0) return;
 
     // Only charges that actually carry a value reach paper
@@ -800,12 +802,13 @@ export default function PayrollPage() {
     const t = rows.reduce((a, r) => ({
       paidDays: a.paidDays + (r.paidDays || 0),
       deductionAmount: a.deductionAmount + (r.deductionAmount || 0),
+      salaryBeforeOT: a.salaryBeforeOT + (parseFloat(r.salaryBeforeOT) || 0),
       otPay: a.otPay + (r.otPay || 0),
       bonus: a.bonus + (r.bonus || 0),
       netSalary: a.netSalary + (r.netSalary || 0),
       bank: a.bank + (r.payBy === 'Cash' ? 0 : (r.netSalary || 0)),
       cash: a.cash + (r.payBy === 'Cash' ? (r.netSalary || 0) : 0),
-    }), { paidDays: 0, deductionAmount: 0, otPay: 0, bonus: 0, netSalary: 0, bank: 0, cash: 0 });
+    }), { paidDays: 0, deductionAmount: 0, salaryBeforeOT: 0, otPay: 0, bonus: 0, netSalary: 0, bank: 0, cash: 0 });
 
     const bodyRows = rows.map((r, i) => {
       const remarks = [r.bonusReason && `Bonus: ${r.bonusReason}`, r.deductionNote || r.deductionReason]
@@ -816,7 +819,7 @@ export default function PayrollPage() {
         ${showType ? `<td>${r.empType === 'staff' ? 'Staff' : 'Labour'}</td>` : ''}
         <td>${r.payBy}</td>
         <td>${fmt(r.paidDays)}</td><td>${fmt(r.deductionAmount)}</td><td>${fmt(r.ratePerHour)}</td>
-        ${includeSalBF ? `<td>${fmt(r.salaryBeforeOT)}</td>` : ''}
+        <td>${fmt(r.salaryBeforeOT)}</td>
         <td>${fmt(r.otHours)}</td><td>${fmt(r.otPay)}</td><td>${fmt(r.bonus)}</td>
         <td class="net">${fmt(r.netSalary)}</td>
         <td class="l remarks">${esc(remarks)}</td>
@@ -824,9 +827,9 @@ export default function PayrollPage() {
     }).join('');
 
     const leadCols = 5 + (showType ? 1 : 0); // #, ID, Name, Designation, [Type], Pay By
-    // Full width: lead cols + Paid Days, Deductions, Rate/Hr, [Sal. B/F OT],
+    // Full width: lead cols + Paid Days, Deductions, Rate/Hr, Sal. B/F OT,
     // OT Hrs, OT Pay, Bonus, Net Salary, Remarks
-    const printCols = leadCols + 8 + (includeSalBF ? 1 : 0);
+    const printCols = leadCols + 9;
 
     const extraRows = printExtras.map(x => `<tr>
       <td colspan="${printCols - 2}" class="l">${esc(x.label || 'Extra charge')} (${x.payBy === 'Cash' ? 'Cash' : 'Bank Transfer'})</td>
@@ -865,14 +868,14 @@ export default function PayrollPage() {
       ${showType ? '<th>Type</th>' : ''}
       <th>Pay By</th>
       <th>Paid Days</th><th>Deductions</th><th>Rate/Hr</th>
-      ${includeSalBF ? '<th>Sal. B/F OT</th>' : ''}
+      <th>Sal. B/F OT</th>
       <th>OT Hrs</th><th>OT Pay</th><th>Bonus</th><th>Net Salary</th><th class="l">Remarks</th>
     </tr></thead>
     <tbody>${bodyRows}</tbody>
     <tfoot><tr>
       <td colspan="${leadCols}" class="l">TOTAL (${rows.length} employees)</td>
       <td>${fmt(t.paidDays)}</td><td>${fmt(t.deductionAmount)}</td><td></td>
-      ${includeSalBF ? '<td></td>' : ''}
+      <td>${fmt(t.salaryBeforeOT)}</td>
       <td></td><td>${fmt(t.otPay)}</td><td>${fmt(t.bonus)}</td>
       <td class="net">${fmt(t.netSalary)}</td><td></td>
     </tr>${extraRows}${grandTotalRow}</tfoot>
@@ -1025,7 +1028,6 @@ export default function PayrollPage() {
     const label = selectedType === 'all' ? 'All (Labour + Staff)'
       : selectedType === 'labour' ? 'Labour' : 'Staff';
     printSheet(rows, label, {
-      includeSalBF: true,
       showType: selectedType === 'all',
       extraCharges: extras,
     });
@@ -1041,7 +1043,7 @@ export default function PayrollPage() {
         axios.get(`${API_BASE_URL}/payroll`, { params: { month: selectedMonth, year: selectedYear, type: 'staff' } }),
       ]);
       const tag = (res, empType) => (res.data.success ? res.data.data || [] : [])
-        .map(r => ({ ...r, empType, payBy: (r.isCash || r.paymentMethod === 'Cash') ? 'Cash' : 'Bank' }));
+        .map(r => ({ ...savedRow(r, empType), payBy: (r.isCash || r.paymentMethod === 'Cash') ? 'Cash' : 'Bank' }));
       let rows = [...tag(labRes, 'labour'), ...tag(stRes, 'staff')];
       if (method) rows = rows.filter(r => r.payBy === method);
       if (rows.length === 0) {
