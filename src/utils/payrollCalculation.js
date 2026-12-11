@@ -253,6 +253,7 @@ export function calculateStaffPayroll(employees, attendance, adjustments) {
         paidDays: 0,
         deductionAmount: 0,
         ratePerHour: 0,
+        salaryBeforeOT: 0,
         otHours: 0,
         otPay: 0,
         netSalary: 0,
@@ -299,6 +300,9 @@ export function calculateStaffPayroll(employees, attendance, adjustments) {
       bonus: parseFloat(bonus.toFixed(2)),
       bonusReason: adj.bonusReason || '',
       ratePerHour: parseFloat(ratePerHour.toFixed(2)),
+      // Pay for the days worked, before OT, bonus and deductions. Shown on
+      // screen only: the backend saves salary_before_ot for labour, not staff.
+      salaryBeforeOT: parseFloat(grossSalary.toFixed(2)),
       otHours: parseFloat(otHours.toFixed(2)),
       sundayOtHours: parseFloat(sundayOtHours.toFixed(2)),
       otPay: parseFloat(otPay.toFixed(2)),

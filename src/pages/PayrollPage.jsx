@@ -279,10 +279,10 @@ export default function PayrollPage() {
   };
 
   const isAllView = selectedType === 'all';
-  // Column count of the results table — base 13 (checkbox, #, ID, Name,
-  // Designation, Cash, Paid Days, Deductions, Rate/Hr, OT Hrs, OT Pay, Bonus,
-  // Net Salary) plus Type in the All view and Sal. B/F OT in the Labour view.
-  const tableCols = 13 + (isAllView ? 1 : 0) + (selectedType === 'labour' ? 1 : 0);
+  // Column count of the results table — base 14 (checkbox, #, ID, Name,
+  // Designation, Cash, Paid Days, Deductions, Rate/Hr, Sal. B/F OT, OT Hrs,
+  // OT Pay, Bonus, Net Salary) plus Type in the All view.
+  const tableCols = 14 + (isAllView ? 1 : 0);
   const { employees, loading: empLoading, error: empError, refresh: refreshEmp } = useEmployees(isAllView ? null : selectedType);
   const { attendance, loading: attLoading, error: attError, refresh: refreshAtt } = useAttendance(selectedType, selectedMonth, selectedYear);
   const { loadDraft, saveDraft, clearDraft, hasDraft, draftTimestamp } = usePayrollDraft(selectedType, selectedYear, selectedMonth);
@@ -326,7 +326,17 @@ export default function PayrollPage() {
       const { res, t } = item;
       if (res.data.success && res.data.data && res.data.data.length > 0) {
         if (res.data.savedFromSheet) anySaved = true;
-        rows = rows.concat(res.data.data.map(r => ({ ...r, empType: t })));
+        rows = rows.concat(res.data.data.map(r => ({
+          ...r,
+          empType: t,
+          // The backend stores salary_before_ot for labour only. For a saved
+          // staff row, work it back from the saved figures (net is rounded to
+          // whole AED, so this can be off by up to 0.50).
+          ...(t === 'staff' ? {
+            salaryBeforeOT: Math.round(((parseFloat(r.netSalary) || 0) + (parseFloat(r.deductionAmount) || 0)
+              - (parseFloat(r.otPay) || 0) - (parseFloat(r.bonus) || 0)) * 100) / 100,
+          } : {}),
+        })));
       }
     }
     return { rows, anySaved };
@@ -684,7 +694,8 @@ export default function PayrollPage() {
       const fingerprint = (r, isCash) => JSON.stringify({
         nm: (r.name || '').trim(), ds: (r.designation || '').trim(),
         pd: num(r.paidDays), da: num(r.deductionAmount), rh: num(r.ratePerHour),
-        sb: num(r.salaryBeforeOT), oh: num(r.otHours), so: num(r.sundayOtHours), op: num(r.otPay),
+        // Staff salary_before_ot is never saved, so it can't be compared
+        sb: r.empType === 'staff' ? 0 : num(r.salaryBeforeOT), oh: num(r.otHours), so: num(r.sundayOtHours), op: num(r.otPay),
         bn: num(r.bonus), ns: num(r.netSalary),
         br: (r.bonusReason || '').trim(), dr: (r.deductionReason || '').trim(),
         dn: (r.deductionNote || '').trim(),
@@ -1014,7 +1025,7 @@ export default function PayrollPage() {
     const label = selectedType === 'all' ? 'All (Labour + Staff)'
       : selectedType === 'labour' ? 'Labour' : 'Staff';
     printSheet(rows, label, {
-      includeSalBF: selectedType === 'labour',
+      includeSalBF: true,
       showType: selectedType === 'all',
       extraCharges: extras,
     });
@@ -1560,7 +1571,7 @@ export default function PayrollPage() {
 
         {/* Summary cards (only selected employees) */}
         {displayData.length > 0 && totals && (
-          <div className="grid gap-4 mb-6 grid-cols-2 sm:grid-cols-4 lg:grid-cols-8">
+          <div className="grid gap-4 mb-6 grid-cols-2 sm:grid-cols-5 lg:grid-cols-9">
             <div className="bg-white rounded-lg border border-slate-200 shadow-sm p-3">
               <div className="text-xs text-slate-500">Employees</div>
               <div className="text-xl font-bold text-slate-800">{totals.count}</div>
@@ -1568,6 +1579,13 @@ export default function PayrollPage() {
             <div className="bg-white rounded-lg border border-slate-200 shadow-sm p-3">
               <div className="text-xs text-slate-500">Total Paid Days</div>
               <div className="text-xl font-bold text-slate-800">{totals.paidDays}</div>
+            </div>
+            <div
+              className="bg-white rounded-lg border border-slate-200 shadow-sm p-3"
+              title="Paid days x daily rate, before OT, bonus and deductions"
+            >
+              <div className="text-xs text-slate-500">Salary B/F OT &amp; Bonus</div>
+              <div className="text-xl font-bold text-slate-800">{fmt(totals.salaryBeforeOT)}</div>
             </div>
             <div className="bg-white rounded-lg border border-red-100 shadow-sm p-3">
               <div className="text-xs text-red-500">Total Deductions</div>
@@ -1636,9 +1654,12 @@ export default function PayrollPage() {
                     <th className="px-3 py-3 text-right text-xs font-semibold text-slate-600 uppercase">Paid Days</th>
                     <th className="px-3 py-3 text-right text-xs font-semibold text-red-500 uppercase">Deductions</th>
                     <th className="px-3 py-3 text-right text-xs font-semibold text-slate-600 uppercase">Rate/Hr</th>
-                    {selectedType === 'labour' && (
-                      <th className="px-3 py-3 text-right text-xs font-semibold text-slate-600 uppercase">Sal. B/F OT</th>
-                    )}
+                    <th
+                      className="px-3 py-3 text-right text-xs font-semibold text-slate-600 uppercase"
+                      title="Salary before OT and bonus: paid days x daily rate"
+                    >
+                      Sal. B/F OT
+                    </th>
                     <th className="px-3 py-3 text-right text-xs font-semibold text-emerald-500 uppercase">OT Hrs</th>
                     <th className="px-3 py-3 text-right text-xs font-semibold text-emerald-500 uppercase">OT Pay</th>
                     <th className="px-3 py-3 text-right text-xs font-semibold text-emerald-600 uppercase">Bonus</th>
@@ -1725,16 +1746,14 @@ export default function PayrollPage() {
                             className="text-slate-600"
                           />
                         </td>
-                        {selectedType === 'labour' && (
-                          <td className="px-3 py-2.5 text-right">
-                            <EditableCell
-                              value={row.salaryBeforeOT}
-                              onChange={(v) => handleOverride(row.employeeId, 'salaryBeforeOT', v)}
-                              isModified={isFieldModified(row.employeeId, 'salaryBeforeOT')}
-                              className="text-slate-700"
-                            />
-                          </td>
-                        )}
+                        <td className="px-3 py-2.5 text-right">
+                          <EditableCell
+                            value={row.salaryBeforeOT}
+                            onChange={(v) => handleOverride(row.employeeId, 'salaryBeforeOT', v)}
+                            isModified={isFieldModified(row.employeeId, 'salaryBeforeOT')}
+                            className="text-slate-700"
+                          />
+                        </td>
                         <td className="px-3 py-2.5 text-right">
                           <EditableCell
                             value={row.otHours}
@@ -1787,9 +1806,7 @@ export default function PayrollPage() {
                     <td className="px-3 py-3 text-right font-bold text-slate-700">{totals?.paidDays || 0}</td>
                     <td className="px-3 py-3 text-right font-bold text-red-600">{fmt(totals?.deductionAmount || 0)}</td>
                     <td className="px-3 py-3"></td>
-                    {selectedType === 'labour' && (
-                      <td className="px-3 py-3 text-right font-bold text-slate-700">{fmt(totals?.salaryBeforeOT || 0)}</td>
-                    )}
+                    <td className="px-3 py-3 text-right font-bold text-slate-700">{fmt(totals?.salaryBeforeOT || 0)}</td>
                     <td className="px-3 py-3"></td>
                     <td className="px-3 py-3 text-right font-bold text-emerald-600">{fmt(totals?.otPay || 0)}</td>
                     <td className="px-3 py-3 text-right font-bold text-emerald-600">{fmt(totals?.bonus || 0)}</td>
