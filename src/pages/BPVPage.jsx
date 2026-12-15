@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { HiDocumentText, HiCreditCard } from 'react-icons/hi';
+import { HiDocumentText, HiCreditCard, HiReceiptTax } from 'react-icons/hi';
 import { Link } from 'react-router-dom';
 import PageHeader from '../components/PageHeader';
 import VoucherList from '../components/VoucherList';
@@ -74,7 +74,7 @@ export default function BPVPage() {
 
       {/* Quick Links to Trackers */}
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-4">
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <span className="text-sm text-slate-500">Quick Links:</span>
           <Link
             to="/pdc"
@@ -89,6 +89,13 @@ export default function BPVPage() {
           >
             <HiCreditCard className="w-4 h-4" />
             CDC Tracker
+          </Link>
+          <Link
+            to="/client-invoices"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-emerald-100 hover:bg-emerald-200 text-emerald-700 text-sm font-medium rounded-lg transition-colors"
+          >
+            <HiReceiptTax className="w-4 h-4" />
+            Main Contractor Invoices
           </Link>
         </div>
       </div>
