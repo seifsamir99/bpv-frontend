@@ -1,9 +1,10 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
-import { HiDocumentText, HiUpload, HiPlus, HiTrash, HiDownload, HiPencil, HiX, HiRefresh, HiLocationMarker, HiClock } from 'react-icons/hi';
+import { HiDocumentText, HiUpload, HiPlus, HiTrash, HiDownload, HiPencil, HiX, HiRefresh, HiLocationMarker, HiClock, HiPrinter } from 'react-icons/hi';
 import PageHeader from '../components/PageHeader';
 
 import { API_BASE } from '../services/apiBase';
 import { PREDEFINED_SITES } from '../constants/sites';
+import { printPdf } from '../utils/printPdf';
 
 const API = `${API_BASE}/lpo-gen`;
 
@@ -137,6 +138,8 @@ function LPOHistoryPanel({ onClose, onEdit, signed }) {
   const [search, setSearch] = useState('');
   const [dateFrom, setDateFrom] = useState('');
   const [dateTo, setDateTo] = useState('');
+  const [printingId, setPrintingId] = useState(null);
+  const [printError, setPrintError] = useState(null);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -181,6 +184,20 @@ function LPOHistoryPanel({ onClose, onEdit, signed }) {
     URL.revokeObjectURL(url);
   };
 
+  const printRecord = async (record) => {
+    setPrintingId(record.id);
+    setPrintError(null);
+    try {
+      const res = await fetch(`${API}/records/${record.id}/pdf${signed ? '?signed=1' : ''}`);
+      if (!res.ok) throw new Error();
+      printPdf(await res.blob());
+    } catch {
+      setPrintError(`Could not print ${record.lpo_number}. Please try again.`);
+    } finally {
+      setPrintingId(null);
+    }
+  };
+
   return (
     <div className="fixed inset-0 z-50 flex justify-end bg-black/40">
       <div className="bg-white w-full max-w-2xl h-full shadow-2xl flex flex-col">
@@ -205,6 +222,9 @@ function LPOHistoryPanel({ onClose, onEdit, signed }) {
         </div>
 
         <div className="flex-1 overflow-y-auto p-4 space-y-2">
+          {printError && (
+            <div className="text-sm text-red-700 bg-red-50 border border-red-200 rounded-lg text-center py-3 px-4">{printError}</div>
+          )}
           {loading && <div className="text-sm text-slate-400 text-center py-8">Loading...</div>}
           {!loading && error && (
             <div className="text-sm text-red-700 bg-red-50 border border-red-200 rounded-lg text-center py-3 px-4">{error}</div>
@@ -226,6 +246,14 @@ function LPOHistoryPanel({ onClose, onEdit, signed }) {
                 </span>
                 <button onClick={() => downloadRecord(r)} title="Download" className="text-blue-500 hover:text-blue-700">
                   <HiDownload className="w-4 h-4" />
+                </button>
+                <button
+                  onClick={() => printRecord(r)}
+                  disabled={printingId !== null}
+                  title="Print"
+                  className="text-slate-500 hover:text-slate-700 disabled:opacity-40"
+                >
+                  <HiPrinter className={`w-4 h-4 ${printingId === r.id ? 'animate-pulse' : ''}`} />
                 </button>
                 <button onClick={() => onEdit(r)} title="Edit" className="text-slate-500 hover:text-slate-700">
                   <HiPencil className="w-4 h-4" />
@@ -499,7 +527,8 @@ export default function LPOPage() {
     if (d.success) setSites(d.sites);
   };
 
-  const generatePDF = async () => {
+  // Saves the LPO, then hands over its PDF: downloaded, or sent to the print dialog.
+  const generatePDF = async ({ print = false } = {}) => {
     if (!lpo) return;
     setGenerating(true);
     setError(null);
@@ -556,12 +585,16 @@ export default function LPOPage() {
       }
 
       const blob = await res.blob();
-      const dlUrl = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = dlUrl;
-      a.download = `${lpo.lpoNumber}.pdf`;
-      a.click();
-      URL.revokeObjectURL(dlUrl);
+      if (print) {
+        printPdf(blob);
+      } else {
+        const dlUrl = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = dlUrl;
+        a.download = `${lpo.lpoNumber}.pdf`;
+        a.click();
+        URL.revokeObjectURL(dlUrl);
+      }
 
       if (editingId) {
         // Saved an edit to a past record — exit edit mode and return to a fresh form.
@@ -1056,7 +1089,7 @@ export default function LPOPage() {
         {/* Generate PDF Button */}
         <div className="flex flex-wrap items-center justify-end gap-3 pb-8">
           <div className="flex items-center gap-2">
-            <span className="text-xs text-slate-400">Print</span>
+            <span className="text-xs text-slate-400">Signature</span>
             <div className="inline-flex rounded-lg border border-slate-200 overflow-hidden">
               {[{ key: false, label: 'Unsigned' }, { key: true, label: 'Signed' }].map(o => (
                 <button
@@ -1074,7 +1107,14 @@ export default function LPOPage() {
             </div>
           </div>
           <button
-            onClick={generatePDF}
+            onClick={() => generatePDF({ print: true })}
+            disabled={generating || !lpo.vendor.name || missingLumpSum}
+            className="flex items-center gap-2 px-6 py-3 bg-white hover:bg-slate-50 border border-slate-300 disabled:text-slate-300 disabled:border-slate-200 text-slate-700 font-semibold rounded-xl shadow-sm transition-colors text-sm"
+          >
+            <HiPrinter className="w-5 h-5" /> {editingId ? 'Save & Print' : 'Generate & Print'}
+          </button>
+          <button
+            onClick={() => generatePDF()}
             disabled={generating || !lpo.vendor.name || missingLumpSum}
             className="flex items-center gap-2 px-6 py-3 bg-blue-600 hover:bg-blue-700 disabled:bg-slate-300 text-white font-semibold rounded-xl shadow-sm transition-colors text-sm"
           >
