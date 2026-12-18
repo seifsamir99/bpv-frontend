@@ -67,7 +67,7 @@ function SourceCard({ s, active, onSelect, onChanged, setError }) {
     } catch (err) { setError(err.message); }
   };
   const remove = async () => {
-    if (!window.confirm(`Remove ${s.label}?\n\nIts ${s.invoiceCount} invoice(s) stay, with no money source, and still count against what he holds.`)) return;
+    if (!window.confirm(`Remove ${s.label}?\n\nThe ${s.invoiceCount} item(s) paid from it stay, with no money source, and still count against what he holds.`)) return;
     try { await deleteSource(s.id); onChanged(); } catch (err) { setError(err.message); }
   };
   const leftTone = s.left < -0.005 ? 'text-rose-600' : s.left > 0.005 ? 'text-emerald-700' : 'text-slate-400';
@@ -510,7 +510,7 @@ export default function CashPurchasesPage() {
                 hint={`${invoiceCount} invoice${invoiceCount === 1 ? '' : 's'} · ${pettyCount} petty cash`} />
               <Stat label="Still with him" value={`AED ${aed(data.totals.withHim)}`} tone={data.totals.withHim < 0 ? 'rose' : 'emerald'}
                 hint={data.totals.withHim < 0 ? 'Invoices are more than the money recorded' : 'Should match the cash he holds'} />
-              <Stat label="To check" value={unchecked} tone={unchecked ? 'amber' : 'slate'} hint={noSource ? `${noSource} with no money source` : 'invoices not ticked yet'} />
+              <Stat label="To check" value={unchecked} tone={unchecked ? 'amber' : 'slate'} hint={noSource ? `${noSource} with no money source` : 'not ticked yet'} />
             </div>
 
             <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
@@ -526,7 +526,7 @@ export default function CashPurchasesPage() {
                 <div className="space-y-2">
                   <button type="button" onClick={() => setSourceFilter(null)}
                     className={`w-full text-left text-sm px-3 py-2 rounded-lg border ${sourceFilter === null ? 'border-blue-500 bg-blue-50 font-medium' : 'border-slate-200'}`}>
-                    All invoices
+                    All spending
                   </button>
                   {data.sources.map((s) => (
                     <SourceCard key={s.id} s={s} active={sourceFilter === s.id} onSelect={() => setSourceFilter(s.id)}
@@ -535,7 +535,7 @@ export default function CashPurchasesPage() {
                   {noSource > 0 && (
                     <button type="button" onClick={() => setSourceFilter('none')}
                       className={`w-full text-left text-sm px-3 py-2 rounded-lg border ${sourceFilter === 'none' ? 'border-amber-500 bg-amber-50' : 'border-amber-200 text-amber-800'}`}>
-                      {noSource} invoice{noSource === 1 ? '' : 's'} with no money source
+                      {noSource} with no money source
                     </button>
                   )}
                   {!data.sources.length && <p className="text-sm text-slate-500">No money recorded yet. Add the BPV cheques he is still spending.</p>}
