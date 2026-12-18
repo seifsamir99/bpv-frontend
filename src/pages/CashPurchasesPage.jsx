@@ -304,6 +304,11 @@ function InvoiceDetail({ inv, sources, onChanged, onClose, setError }) {
           <a href={photoUrl(ids[page])} target="_blank" rel="noreferrer" title="Open full size">
             <img src={photoUrl(ids[page])} alt={`Invoice page ${page + 1}`} className="w-full rounded-lg border border-slate-200 bg-slate-50" />
           </a>
+          <a href={`${photoUrl(ids[page])}?download=1&name=${encodeURIComponent(
+               [inv.supplier || 'invoice', inv.invoiceNo, `p${page + 1}`].filter(Boolean).join('_'))}`}
+             className="mt-2 inline-flex items-center gap-1 text-sm text-blue-600 hover:underline">
+            <HiDownload className="w-4 h-4" /> Download this photo
+          </a>
           {ids.length > 1 && (
             <div className="flex items-center justify-center gap-3 mt-2 text-sm">
               <button type="button" disabled={page === 0} onClick={() => setPage(page - 1)} className="p-1 disabled:opacity-30"><HiChevronLeft className="w-5 h-5" /></button>
@@ -384,6 +389,15 @@ export default function CashPurchasesPage() {
   const [range, setRange] = useState({ from: firstOfMonth(), to: ymd(new Date()) });
 
   useEffect(() => { setSourceFilter(null); setOpenId(null); }, [cp.employeeId]);
+
+  // Start the download range at his earliest invoice, so an invoice dated last month is not left out.
+  const earliest = useMemo(() => {
+    const days = (data?.invoices || []).map((i) => i.invoiceDate || (i.createdAt ? ymd(new Date(i.createdAt)) : null)).filter(Boolean);
+    return days.length ? days.reduce((a, b) => (a < b ? a : b)) : null;
+  }, [data]);
+  useEffect(() => {
+    setRange({ from: earliest && earliest < firstOfMonth() ? earliest : firstOfMonth(), to: ymd(new Date()) });
+  }, [cp.employeeId, earliest]);
 
   const invoices = useMemo(() => {
     let list = data?.invoices || [];
