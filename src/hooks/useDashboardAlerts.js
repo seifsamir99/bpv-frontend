@@ -4,7 +4,7 @@
  *
  * Each alert: { id, group, module, severity, title, detail, link, amount? }
  *   group    'requests' | 'cheques' | 'data' | 'system'
- *   module   the dashboard card it badges: 'material-requests' | 'pdc' | 'accounts' | 'time-log' | 'assistant-knowledge'
+ *   module   the dashboard card it badges: 'material-requests' | 'cash-purchases' | 'pdc' | 'accounts' | 'time-log' | 'assistant-knowledge'
  *   severity 'red' (act today) | 'amber' (coming up / take a look)
  *   members  what the alert is about, for dismissing (see below)
  *
@@ -182,6 +182,34 @@ export async function materialRequestAlerts() {
   }));
 }
 
+// --- Cash purchases ----------------------------------------------------------
+
+// One line per cash buyer with invoices the office hasn't ticked Checked yet.
+// Members are the invoice ids, so a dismissed line comes back with a new invoice.
+export async function cashPurchaseAlerts() {
+  const res = await axios.get(`${API_BASE}/cash-purchases/buyers`);
+  const buyers = ((res.data && res.data.data) || []).filter(b => b.unchecked > 0);
+  const out = [];
+  for (const b of buyers) {
+    const ov = await axios.get(`${API_BASE}/cash-purchases/${b.id}`);
+    const open = ((ov.data && ov.data.data && ov.data.data.invoices) || []).filter(i => !i.checked);
+    if (!open.length) continue;
+    const total = open.reduce((s, i) => s + Number(i.amount || 0), 0);
+    out.push({
+      id: `cash-${b.id}`,
+      group: 'requests',
+      module: 'cash-purchases',
+      severity: 'amber',
+      title: `${b.name}: ${open.length} cash invoice${open.length === 1 ? '' : 's'} to check`,
+      detail: `AED ${fmtAED(total)} · newest ${fmtDate(new Date(open[0].createdAt))}`,
+      link: '/cash-purchases',
+      members: open.map(i => String(i.id)),
+      count: open.length,
+    });
+  }
+  return out;
+}
+
 // --- System ----------------------------------------------------------------
 
 export async function assistantUpdaterAlerts(today) {
@@ -310,8 +338,9 @@ export function useDashboardAlerts() {
     // One voucher fetch feeds both the cheque and the cheque-date checks.
     const bpvPromise = bpvApi.getAll();
 
-    const [requests, cheques, chequeDates, checkouts, updater, dismissals] = await Promise.allSettled([
+    const [requests, cash, cheques, chequeDates, checkouts, updater, dismissals] = await Promise.allSettled([
       materialRequestAlerts(),
+      cashPurchaseAlerts(),
       bpvPromise.then(bpv => buildPdcList(bpv)).then(({ pdcs }) => pdcAlerts(pdcs, today)),
       bpvPromise.then(bpv => unreadableChequeDateAlerts(bpv.data || [])),
       missingCheckoutAlerts(today),
@@ -327,6 +356,7 @@ export function useDashboardAlerts() {
     if (dismissals.status === 'fulfilled') setDismissedMap(dismissals.value);
     setAlerts([
       ...take(requests, 'material requests'),
+      ...take(cash, 'cash purchases'),
       ...take(cheques, 'PDC cheques'),
       ...take(chequeDates, 'cheque dates'),
       ...take(checkouts, 'Time Log'),

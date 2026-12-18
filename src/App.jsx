@@ -12,6 +12,7 @@ import CDCPage from './pages/CDCPage';
 import ChequeReleasePage from './pages/ChequeReleasePage';
 import MaterialsPage from './pages/MaterialsPage';
 import MaterialRequestsPage from './pages/MaterialRequestsPage';
+import CashPurchasesPage from './pages/CashPurchasesPage';
 import LPOPage from './pages/LPOPage';
 import JobOrderPage from './pages/JobOrderPage';
 import PaymentCertPage from './pages/PaymentCertPage';
@@ -46,6 +47,7 @@ export default function App() {
         <Route path="/cheque-release" element={<ChequeReleasePage />} />
         <Route path="/materials" element={<MaterialsPage />} />
         <Route path="/material-requests" element={<MaterialRequestsPage />} />
+        <Route path="/cash-purchases" element={<CashPurchasesPage />} />
         <Route path="/lpo" element={<LPOPage />} />
         <Route path="/job-order" element={<JobOrderPage />} />
         <Route path="/payment-cert" element={<PaymentCertPage />} />

@@ -4,7 +4,7 @@ import { HiBell, HiInbox, HiCreditCard, HiExclamation, HiServer, HiCheckCircle, 
 import { fmtAED, canDismiss } from '../hooks/useDashboardAlerts';
 
 const GROUPS = [
-  { id: 'requests', title: 'Material requests', icon: HiInbox },
+  { id: 'requests', title: 'Requests to handle', icon: HiInbox },
   { id: 'cheques', title: 'Cheques due', icon: HiCreditCard },
   { id: 'data', title: 'Data errors', icon: HiExclamation },
   { id: 'system', title: 'System', icon: HiServer },

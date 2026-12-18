@@ -1,6 +1,7 @@
 import React, { useState, useMemo, useEffect } from 'react';
-import { HiUserGroup, HiPlus, HiSearch, HiFilter, HiPencil, HiTrash, HiX, HiExclamationCircle, HiSwitchHorizontal, HiRefresh, HiLink, HiCheck, HiClipboardList, HiLocationMarker, HiCube } from 'react-icons/hi';
+import { HiUserGroup, HiPlus, HiSearch, HiFilter, HiPencil, HiTrash, HiX, HiExclamationCircle, HiSwitchHorizontal, HiRefresh, HiLink, HiCheck, HiClipboardList, HiLocationMarker, HiCube, HiCash } from 'react-icons/hi';
 import { setMaterialRequestAccess } from '../services/materialRequestsApi';
+import { setCashPurchaseAccess } from '../services/cashPurchasesApi';
 import axios from 'axios';
 import PageHeader from '../components/PageHeader';
 import SlideOutPanel from '../components/SlideOutPanel';
@@ -78,6 +79,27 @@ export default function EmployeesPage() {
     const on = !employee.materialRequestEnabled;
     try {
       await setMaterialRequestAccess(employee.employeeId, on);
+      refresh();
+    } catch (err) {
+      alert(err.message);
+    }
+  };
+
+  const handleCopyCashLink = (employee) => {
+    navigator.clipboard.writeText(`${CHECKIN_BASE_URL}/b/${employee.checkinToken}`);
+    setCopiedId(`cash-${employee.employeeId}`);
+    setTimeout(() => setCopiedId(null), 1500);
+  };
+
+  // Who may send cash purchase invoices at /b/<token> (the cash buyer, e.g.
+  // Ahmed). Same personal token as the other links. Off keeps his records.
+  const handleToggleCashPurchase = async (employee) => {
+    const on = !employee.cashPurchaseEnabled;
+    if (on && !window.confirm(
+      `Give ${employee.name} the cash purchases link?\n\n`
+      + 'He will photograph each supplier invoice and record cash he receives. It counts against his money straight away.')) return;
+    try {
+      await setCashPurchaseAccess(employee.employeeId, on);
       refresh();
     } catch (err) {
       alert(err.message);
@@ -497,6 +519,33 @@ export default function EmployeesPage() {
                             title="Copy Material Request Link"
                           >
                             {copiedId === `mr-${employee.employeeId}` ? (
+                              <HiCheck className="w-4 h-4 text-emerald-600" />
+                            ) : (
+                              <HiLink className="w-4 h-4" />
+                            )}
+                          </button>
+                        )}
+                        <button
+                          onClick={() => handleToggleCashPurchase(employee)}
+                          className={`p-2 rounded-lg transition-colors ${
+                            employee.cashPurchaseEnabled
+                              ? 'text-lime-600 bg-lime-50 hover:bg-lime-100'
+                              : 'text-slate-300 hover:text-lime-600 hover:bg-lime-50'
+                          }`}
+                          title={employee.cashPurchaseEnabled
+                            ? 'Sends cash purchase invoices — click to remove access'
+                            : 'Let this person send cash purchase invoices (the cash buyer)'}
+                        >
+                          <HiCash className="w-4 h-4" />
+                        </button>
+                        {employee.cashPurchaseEnabled && (
+                          <button
+                            onClick={() => handleCopyCashLink(employee)}
+                            disabled={!employee.checkinToken}
+                            className="p-2 text-slate-400 hover:text-lime-600 hover:bg-lime-50 rounded-lg transition-colors disabled:opacity-30"
+                            title="Copy Cash Purchases Link"
+                          >
+                            {copiedId === `cash-${employee.employeeId}` ? (
                               <HiCheck className="w-4 h-4 text-emerald-600" />
                             ) : (
                               <HiLink className="w-4 h-4" />
