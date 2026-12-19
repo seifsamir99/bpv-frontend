@@ -6,6 +6,7 @@ import AddChequeModal from '../components/AddChequeModal';
 import DeleteChequeDialog from '../components/DeleteChequeDialog';
 import { hideCheque, deleteChequeFromBpv } from '../utils/chequeDelete';
 import { buildPdcList } from '../utils/pdcList';
+import NotSignedMark, { useUnsignedCheques } from '../components/NotSignedMark';
 import axios from 'axios';
 
 import { API_BASE as API_BASE_URL } from '../services/apiBase';
@@ -65,6 +66,9 @@ export default function PDCPage() {
 
   // Multi-select state
   const [selectedPdcs, setSelectedPdcs] = useState(new Set());
+
+  // Cheques the manager hasn't signed yet (marked on each row)
+  const unsigned = useUnsignedCheques();
 
   // Add cheque modal state
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
@@ -698,7 +702,10 @@ export default function PDCPage() {
                 </Link>
               </td>
               <td className="px-4 py-3 text-sm text-slate-600">{pdc.company || '-'}</td>
-              <td className="px-4 py-3 text-sm text-slate-600">{pdc.chequeNo || '-'}</td>
+              <td className="px-4 py-3 text-sm text-slate-600">
+                {pdc.chequeNo || '-'}
+                <NotSignedMark kind="PDC" row={pdc} paid={pdc.status === 'Released'} unsigned={unsigned} />
+              </td>
               <td className="px-4 py-3 text-sm text-slate-600">{formatDate(pdc.chequeDate)}</td>
               <td className="px-4 py-3 text-sm text-right font-medium text-slate-800">{formatAED(pdc.amount)} AED</td>
               <td className="px-4 py-3 text-center">

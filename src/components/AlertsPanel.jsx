@@ -1,9 +1,10 @@
 import React, { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { HiBell, HiInbox, HiCreditCard, HiExclamation, HiServer, HiCheckCircle, HiRefresh, HiChevronRight, HiX, HiEyeOff, HiReply } from 'react-icons/hi';
+import { HiBell, HiInbox, HiCreditCard, HiExclamation, HiServer, HiCheckCircle, HiRefresh, HiChevronRight, HiX, HiEyeOff, HiReply, HiPencilAlt } from 'react-icons/hi';
 import { fmtAED, canDismiss } from '../hooks/useDashboardAlerts';
 
 const GROUPS = [
+  { id: 'signatures', title: 'Not signed yet', icon: HiPencilAlt },
   { id: 'requests', title: 'Requests to handle', icon: HiInbox },
   { id: 'cheques', title: 'Cheques due', icon: HiCreditCard },
   { id: 'data', title: 'Data errors', icon: HiExclamation },

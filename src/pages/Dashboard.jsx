@@ -1,6 +1,6 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
-import { HiCurrencyDollar, HiUserGroup, HiDocumentText, HiChartBar, HiClipboardCheck, HiClipboardList, HiClock, HiCreditCard, HiReceiptTax, HiLocationMarker, HiBadgeCheck, HiScale, HiOfficeBuilding, HiBookOpen, HiSparkles, HiCash, HiCube, HiInbox } from 'react-icons/hi';
+import { HiCurrencyDollar, HiUserGroup, HiDocumentText, HiChartBar, HiClipboardCheck, HiClipboardList, HiClock, HiCreditCard, HiReceiptTax, HiLocationMarker, HiBadgeCheck, HiScale, HiOfficeBuilding, HiBookOpen, HiSparkles, HiCash, HiCube, HiInbox, HiPencilAlt } from 'react-icons/hi';
 import AlertsPanel from '../components/AlertsPanel';
 import useDashboardAlerts from '../hooks/useDashboardAlerts';
 
@@ -146,6 +146,19 @@ const sections = [
     hoverGradient: 'hover:from-emerald-600 hover:to-emerald-700',
     iconBg: 'bg-emerald-100',
     iconColor: 'text-emerald-600',
+    disabled: false,
+  },
+  {
+    id: 'cheque-signatures',
+    title: 'Cheque Signatures',
+    description: "Cheques the manager hasn't signed yet",
+    icon: HiPencilAlt,
+    path: '/cheque-signatures',
+    color: 'red',
+    gradient: 'from-red-500 to-red-600',
+    hoverGradient: 'hover:from-red-600 hover:to-red-700',
+    iconBg: 'bg-red-100',
+    iconColor: 'text-red-600',
     disabled: false,
   },
   {

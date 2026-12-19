@@ -4,6 +4,7 @@ import { Link } from 'react-router-dom';
 import PageHeader from '../components/PageHeader';
 import AddChequeModal from '../components/AddChequeModal';
 import DeleteChequeDialog from '../components/DeleteChequeDialog';
+import NotSignedMark, { useUnsignedCheques } from '../components/NotSignedMark';
 import { isHidden, hideCheque, deleteChequeFromBpv } from '../utils/chequeDelete';
 import axios from 'axios';
 import { bpvApi } from '../services/api';
@@ -82,6 +83,9 @@ export default function CDCPage() {
 
   // Multi-select state
   const [selectedCdcs, setSelectedCdcs] = useState(new Set());
+
+  // Cheques the manager hasn't signed yet (marked on each row)
+  const unsigned = useUnsignedCheques();
 
   // Add cheque modal state
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
@@ -866,7 +870,10 @@ export default function CDCPage() {
                         </Link>
                       </td>
                       <td className="px-4 py-3 text-sm text-slate-600">{cdc.company || '-'}</td>
-                      <td className="px-4 py-3 text-sm text-slate-600">{cdc.chequeNo || '-'}</td>
+                      <td className="px-4 py-3 text-sm text-slate-600">
+                        {cdc.chequeNo || '-'}
+                        <NotSignedMark kind="CDC" row={cdc} paid={cdc.status === 'Cleared'} unsigned={unsigned} />
+                      </td>
                       <td className="px-4 py-3 text-sm text-slate-600">{formatDate(cdc.chequeDate)}</td>
                       <td className="px-4 py-3 text-sm text-right font-medium text-slate-800">{formatAED(cdc.amount)} AED</td>
                       <td className="px-4 py-3 text-center">

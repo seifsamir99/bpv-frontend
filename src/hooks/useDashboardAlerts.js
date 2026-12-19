@@ -3,8 +3,8 @@
  * endpoints that already exist. The only thing it writes is a dismissal.
  *
  * Each alert: { id, group, module, severity, title, detail, link, amount? }
- *   group    'requests' | 'cheques' | 'data' | 'system'
- *   module   the dashboard card it badges: 'material-requests' | 'cash-purchases' | 'pdc' | 'accounts' | 'time-log' | 'assistant-knowledge'
+ *   group    'signatures' | 'requests' | 'cheques' | 'data' | 'system'
+ *   module   the dashboard card it badges: 'cheque-signatures' | 'material-requests' | 'cash-purchases' | 'pdc' | 'accounts' | 'time-log' | 'assistant-knowledge'
  *   severity 'red' (act today) | 'amber' (coming up / take a look)
  *   members  what the alert is about, for dismissing (see below)
  *
@@ -27,6 +27,7 @@ import { bpvApi } from '../services/api';
 import { timeEntriesApi } from '../services/timeEntriesApi';
 import { buildPdcList } from '../utils/pdcList';
 import { parseChequeDate, isUnrepresentable } from '../utils/chequeDate';
+import { getUnsigned } from '../services/chequeSignatureApi';
 
 const PDC_WINDOW_DAYS = 7;       // amber: due in the next week
 const PDC_OVERDUE_DAYS = 30;     // red: due today or overdue up to a month; older ones are summarised
@@ -97,6 +98,29 @@ export function pdcAlerts(pdcs, today) {
     });
   }
   return alerts;
+}
+
+// --- Cheques the manager hasn't signed yet -------------------------------------
+
+// Every unsigned cheque, every day, until it is ticked on /cheque-signatures.
+// Not dismissible: the whole point is that it can't be forgotten (a supplier
+// once came to collect a cheque nobody had handed over for signing).
+export async function unsignedChequeAlerts() {
+  const cheques = await getUnsigned();
+  return cheques.map((c) => {
+    const date = parseChequeDate(c.chequeDate);
+    const dated = date && !Number.isNaN(date.getTime()) ? fmtDate(date) : c.chequeDate;
+    return {
+      id: `sign-${c.kind}-${c.bpvNo}-${c.chequeNo}`,
+      group: 'signatures',
+      module: 'cheque-signatures',
+      severity: 'red',
+      title: `Cheque ${c.chequeNo}${c.company ? ` · ${c.company}` : ''}`,
+      detail: `AED ${fmtAED(c.amount)} · ${c.source === 'manual' ? 'manual PDC' : `BPV ${c.bpvNo}`} · dated ${dated} · get it signed before the supplier collects it`,
+      link: '/cheque-signatures',
+      dismissible: false,
+    };
+  });
 }
 
 // --- Data errors -----------------------------------------------------------
@@ -338,7 +362,8 @@ export function useDashboardAlerts() {
     // One voucher fetch feeds both the cheque and the cheque-date checks.
     const bpvPromise = bpvApi.getAll();
 
-    const [requests, cash, cheques, chequeDates, checkouts, updater, dismissals] = await Promise.allSettled([
+    const [signatures, requests, cash, cheques, chequeDates, checkouts, updater, dismissals] = await Promise.allSettled([
+      unsignedChequeAlerts(),
       materialRequestAlerts(),
       cashPurchaseAlerts(),
       bpvPromise.then(bpv => buildPdcList(bpv)).then(({ pdcs }) => pdcAlerts(pdcs, today)),
@@ -355,6 +380,7 @@ export function useDashboardAlerts() {
     // If dismissals can't be read, show everything rather than guess.
     if (dismissals.status === 'fulfilled') setDismissedMap(dismissals.value);
     setAlerts([
+      ...take(signatures, 'cheque signatures'),
       ...take(requests, 'material requests'),
       ...take(cash, 'cash purchases'),
       ...take(cheques, 'PDC cheques'),
