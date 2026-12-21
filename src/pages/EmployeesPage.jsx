@@ -36,15 +36,20 @@ export default function EmployeesPage() {
   // never this domain — so a leaked link can't lead into the accounting app.
   const CHECKIN_BASE_URL = import.meta.env.VITE_CHECKIN_BASE_URL || 'http://localhost:3010';
 
+  // Someone with a login has one address, their own page: their old links lead there too.
+  const linkFor = (employee, page) =>
+    `${CHECKIN_BASE_URL}/${employee.staffPage ? 'my' : `${page}/${employee.checkinToken}`}`;
+  const copyTitle = (employee, title) => (employee.staffPage ? 'Copy the link to their own page (they log in there)' : title);
+
   const handleCopyCheckInLink = (employee) => {
-    const link = `${CHECKIN_BASE_URL}/checkin/${employee.checkinToken}`;
+    const link = linkFor(employee, 'checkin');
     navigator.clipboard.writeText(link);
     setCopiedId(employee.employeeId);
     setTimeout(() => setCopiedId(null), 1500);
   };
 
   const handleCopyCrewLink = (employee) => {
-    const link = `${CHECKIN_BASE_URL}/crew/${employee.checkinToken}`;
+    const link = linkFor(employee, 'crew');
     navigator.clipboard.writeText(link);
     setCopiedId(`crew-${employee.employeeId}`);
     setTimeout(() => setCopiedId(null), 1500);
@@ -69,7 +74,7 @@ export default function EmployeesPage() {
   };
 
   const handleCopyMaterialsLink = (employee) => {
-    navigator.clipboard.writeText(`${CHECKIN_BASE_URL}/m/${employee.checkinToken}`);
+    navigator.clipboard.writeText(linkFor(employee, 'm'));
     setCopiedId(`mr-${employee.employeeId}`);
     setTimeout(() => setCopiedId(null), 1500);
   };
@@ -87,7 +92,7 @@ export default function EmployeesPage() {
   };
 
   const handleCopyCashLink = (employee) => {
-    navigator.clipboard.writeText(`${CHECKIN_BASE_URL}/b/${employee.checkinToken}`);
+    navigator.clipboard.writeText(linkFor(employee, 'b'));
     setCopiedId(`cash-${employee.employeeId}`);
     setTimeout(() => setCopiedId(null), 1500);
   };
@@ -108,7 +113,7 @@ export default function EmployeesPage() {
   };
 
   const handleCopyDeliveryLink = (employee) => {
-    navigator.clipboard.writeText(`${CHECKIN_BASE_URL}/do/${employee.checkinToken}`);
+    navigator.clipboard.writeText(linkFor(employee, 'do'));
     setCopiedId(`do-${employee.employeeId}`);
     setTimeout(() => setCopiedId(null), 1500);
   };
@@ -480,7 +485,7 @@ export default function EmployeesPage() {
                             onClick={() => handleCopyCheckInLink(employee)}
                             disabled={!employee.checkinToken}
                             className="p-2 text-slate-400 hover:text-fuchsia-600 hover:bg-fuchsia-50 rounded-lg transition-colors disabled:opacity-30"
-                            title="Copy Check-in Link"
+                            title={copyTitle(employee, 'Copy Check-in Link')}
                           >
                             {copiedId === employee.employeeId ? (
                               <HiCheck className="w-4 h-4 text-emerald-600" />
@@ -507,7 +512,7 @@ export default function EmployeesPage() {
                             onClick={() => handleCopyCrewLink(employee)}
                             disabled={!employee.checkinToken}
                             className="p-2 text-slate-400 hover:text-lime-600 hover:bg-lime-50 rounded-lg transition-colors disabled:opacity-30"
-                            title="Copy Labour Sheet Link"
+                            title={copyTitle(employee, 'Copy Labour Sheet Link')}
                           >
                             {copiedId === `crew-${employee.employeeId}` ? (
                               <HiCheck className="w-4 h-4 text-emerald-600" />
@@ -534,7 +539,7 @@ export default function EmployeesPage() {
                             onClick={() => handleCopyMaterialsLink(employee)}
                             disabled={!employee.checkinToken}
                             className="p-2 text-slate-400 hover:text-cyan-600 hover:bg-cyan-50 rounded-lg transition-colors disabled:opacity-30"
-                            title="Copy Material Request Link"
+                            title={copyTitle(employee, 'Copy Material Request Link')}
                           >
                             {copiedId === `mr-${employee.employeeId}` ? (
                               <HiCheck className="w-4 h-4 text-emerald-600" />
@@ -561,7 +566,7 @@ export default function EmployeesPage() {
                             onClick={() => handleCopyCashLink(employee)}
                             disabled={!employee.checkinToken}
                             className="p-2 text-slate-400 hover:text-lime-600 hover:bg-lime-50 rounded-lg transition-colors disabled:opacity-30"
-                            title="Copy Cash Purchases Link"
+                            title={copyTitle(employee, 'Copy Cash Purchases Link')}
                           >
                             {copiedId === `cash-${employee.employeeId}` ? (
                               <HiCheck className="w-4 h-4 text-emerald-600" />
@@ -588,7 +593,7 @@ export default function EmployeesPage() {
                             onClick={() => handleCopyDeliveryLink(employee)}
                             disabled={!employee.checkinToken}
                             className="p-2 text-slate-400 hover:text-orange-600 hover:bg-orange-50 rounded-lg transition-colors disabled:opacity-30"
-                            title="Copy Delivery Orders Link"
+                            title={copyTitle(employee, 'Copy Delivery Orders Link')}
                           >
                             {copiedId === `do-${employee.employeeId}` ? (
                               <HiCheck className="w-4 h-4 text-emerald-600" />
