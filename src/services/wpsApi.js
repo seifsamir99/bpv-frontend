@@ -1,13 +1,14 @@
 import axios from 'axios';
 
 import { API_BASE as API_BASE_URL } from './apiBase';
+import { watchLogin } from './loginWatch';
 
-const api = axios.create({
+const api = watchLogin(axios.create({
   baseURL: API_BASE_URL,
   headers: {
     'Content-Type': 'application/json',
   },
-});
+}));
 
 // WPS roster: the lines of each company's bank salary-transfer file
 // (MOL code, legal name, bank code, account), kept so the file can be rebuilt

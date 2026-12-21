@@ -34,6 +34,8 @@ const kindLine = (inv) => {
   return inv.aiStatus === 'pending' ? '' : 'Type not read';
 };
 const isPetty = (inv) => inv.kind === 'petty';
+// Handed over by the supplier: nobody was paid by this person, so it is never counted as money.
+const isSupplier = (inv) => inv.kind === 'supplier';
 
 function Stat({ label, value, tone = 'slate', hint }) {
   const tones = { slate: 'text-slate-800', emerald: 'text-emerald-700', rose: 'text-rose-600', amber: 'text-amber-600' };
@@ -49,7 +51,7 @@ function Stat({ label, value, tone = 'slate', hint }) {
 // ---------------------------------------------------------------------------
 // Money sources
 // ---------------------------------------------------------------------------
-function SourceCard({ s, active, onSelect, onChanged, setError }) {
+function SourceCard({ s, active, onSelect, onChanged, setError, repay }) {
   const [editing, setEditing] = useState(false);
   const [form, setForm] = useState({});
   const start = (e) => {
@@ -67,7 +69,9 @@ function SourceCard({ s, active, onSelect, onChanged, setError }) {
     } catch (err) { setError(err.message); }
   };
   const remove = async () => {
-    if (!window.confirm(`Remove ${s.label}?\n\nThe ${s.invoiceCount} item(s) paid from it stay, with no money source, and still count against what he holds.`)) return;
+    if (repay) {
+      if (!window.confirm(`Remove this repayment of AED ${aed(s.amount)}? It will count as owed again.`)) return;
+    } else if (!window.confirm(`Remove ${s.label}?\n\nThe ${s.invoiceCount} item(s) paid from it stay, with no money source, and still count against what he holds.`)) return;
     try { await deleteSource(s.id); onChanged(); } catch (err) { setError(err.message); }
   };
   const leftTone = s.left < -0.005 ? 'text-rose-600' : s.left > 0.005 ? 'text-emerald-700' : 'text-slate-400';
@@ -124,11 +128,11 @@ function SourceCard({ s, active, onSelect, onChanged, setError }) {
           <button type="button" onClick={(e) => { e.stopPropagation(); remove(); }} className="p-1 text-slate-400 hover:text-rose-600" title="Remove"><HiTrash className="w-4 h-4" /></button>
         </div>
       </div>
-      <div className="grid grid-cols-3 gap-2 mt-2 text-xs">
+      {repay ? <p className="mt-1 font-semibold text-slate-800 tabular-nums">AED {aed(s.amount)}</p> : <div className="grid grid-cols-3 gap-2 mt-2 text-xs">
         <div><p className="text-slate-500">Given</p><p className="font-semibold text-slate-700">{aed(s.amount)}</p></div>
         <div><p className="text-slate-500">Spent ({s.invoiceCount})</p><p className="font-semibold text-slate-700">{aed(s.covered)}</p></div>
         <div><p className="text-slate-500">Left</p><p className={`font-semibold ${leftTone}`}>{Math.abs(s.left) <= 0.005 ? 'Done' : aed(s.left)}</p></div>
-      </div>
+      </div>}
     </div>
   );
 }
@@ -202,8 +206,9 @@ function AddChequePanel({ employeeId, onAdded, onClose }) {
   );
 }
 
-function AddCashPanel({ employeeId, onAdded, onClose }) {
-  const [form, setForm] = useState({ amount: '', givenBy: 'Manager', date: ymd(new Date()), note: '' });
+function AddCashPanel({ employeeId, onAdded, onClose, owed }) {
+  const repay = owed !== undefined;      // paying back what they spent, not handing over a float
+  const [form, setForm] = useState({ amount: owed > 0 ? String(owed) : '', givenBy: repay ? 'Office' : 'Manager', date: ymd(new Date()), note: '' });
   const [err, setErr] = useState(null);
   const save = async () => {
     try { await addCash(employeeId, form); onAdded(); onClose(); } catch (e) { setErr(e.message); }
@@ -221,7 +226,7 @@ function AddCashPanel({ employeeId, onAdded, onClose }) {
       {err && <p className="text-sm text-rose-600">{err}</p>}
       <div className="flex justify-end gap-2">
         <button type="button" onClick={onClose} className="px-4 py-2 rounded-lg bg-slate-100 text-slate-700">Cancel</button>
-        <button type="button" onClick={save} className="btn-gradient-green">Add cash</button>
+        <button type="button" onClick={save} className="btn-gradient-green">{repay ? 'Record repayment' : 'Add cash'}</button>
       </div>
     </div>
   );
@@ -280,12 +285,13 @@ const PETTY_FIELDS = [
   ['invoiceDate', 'Date', 'date'], ['officeNote', 'Office note', 'text'],
 ];
 
-function InvoiceDetail({ inv, sources, onChanged, onClose, setError }) {
+function InvoiceDetail({ inv, sources, onChanged, onClose, setError, repay }) {
   const [page, setPage] = useState(0);
   const [form, setForm] = useState({});
   const [saving, setSaving] = useState(false);
   const petty = isPetty(inv);
-  const fields = petty ? PETTY_FIELDS : FIELDS;
+  const supplier = isSupplier(inv);
+  const fields = petty ? PETTY_FIELDS : supplier ? FIELDS.filter(([k]) => k !== 'amount') : FIELDS;
   useEffect(() => {
     const f = {};
     fields.forEach(([k]) => { f[k] = inv[k] ?? ''; });
@@ -293,7 +299,7 @@ function InvoiceDetail({ inv, sources, onChanged, onClose, setError }) {
     if (!petty) { f.docType = inv.docType ?? ''; f.category = inv.category ?? ''; }
     setForm(f);
     setPage(0);
-  }, [inv.id, inv.updatedAt, inv.aiStatus]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [inv.id, inv.kind, inv.updatedAt, inv.aiStatus]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const save = async (extra = {}) => {
     setSaving(true);
@@ -308,6 +314,9 @@ function InvoiceDetail({ inv, sources, onChanged, onClose, setError }) {
     const what = petty ? `this petty cash to ${inv.paidTo}` : 'this invoice';
     if (!window.confirm(`Delete ${what} (AED ${aed(inv.amount)}) and its photos?`)) return;
     try { await deleteInvoice(inv.id); onClose(); onChanged(); } catch (err) { setError(err.message); }
+  };
+  const setWhoPaid = async (kind) => {
+    try { await updateInvoice(inv.id, { kind }); onChanged(); } catch (err) { setError(err.message); }
   };
   const reread = async () => { try { await rereadInvoice(inv.id); onChanged(); } catch (err) { setError(err.message); } };
   const morePhotos = async (e) => {
@@ -352,7 +361,7 @@ function InvoiceDetail({ inv, sources, onChanged, onClose, setError }) {
         </div>
       ) : (
       <div className="text-xs text-slate-600 bg-slate-50 rounded-lg p-3 space-y-1">
-        <p>Sent {dmy(inv.createdAt)} by {inv.addedBy === 'office' ? 'the office' : 'him'}. He typed <b>AED {aed(inv.typedTotal)}</b>.{inv.note ? ` Note: "${inv.note}"` : ''}</p>
+        <p>Sent {dmy(inv.createdAt)} by {inv.addedBy === 'office' ? 'the office' : 'phone'}. {supplier ? 'The supplier handed it over: nothing was paid by this person.' : <>Total typed: <b>AED {aed(inv.typedTotal)}</b>.</>}{inv.note ? ` Note: "${inv.note}"` : ''}</p>
         {inv.aiStatus === 'pending' && <p className="text-blue-600">Reading the invoice…</p>}
         {inv.aiStatus === 'failed' && <p className="text-rose-600">Could not read the photo: {inv.aiError}</p>}
         {inv.aiStatus === 'skipped' && <p className="text-slate-500">{inv.aiError || 'Not read by AI'}</p>}
@@ -366,13 +375,22 @@ function InvoiceDetail({ inv, sources, onChanged, onClose, setError }) {
       </div>
       )}
 
-      <div>
+      {!petty && (
+        <div>
+          <label className="input-label" htmlFor="who-paid">Who paid?</label>
+          <select id="who-paid" className="input-field" value={inv.kind} onChange={(e) => setWhoPaid(e.target.value)}>
+            <option value="invoice">Paid by this person</option>
+            <option value="supplier">Not paid: the supplier gave the invoice</option>
+          </select>
+        </div>
+      )}
+      {!supplier && !repay && <div>
         <label className="input-label">Paid from</label>
         <select className="input-field" value={form.sourceId ?? ''} onChange={(e) => setForm({ ...form, sourceId: e.target.value })}>
           <option value="">No source</option>
           {sources.map((s) => <option key={s.id} value={s.id}>{s.label} (left {aed(s.left)})</option>)}
         </select>
-      </div>
+      </div>}
       {!petty && (
         <div className="grid grid-cols-2 gap-3">
           <div>
@@ -400,7 +418,7 @@ function InvoiceDetail({ inv, sources, onChanged, onClose, setError }) {
           </div>
         ))}
       </div>
-      {!petty && <p className="text-xs text-slate-500">"Amount counted" is what comes off his money. It starts as what he typed. Only tax invoices go on the VAT claim sheet.</p>}
+      {!petty && <p className="text-xs text-slate-500">{supplier ? 'No money is counted for this one.' : repay ? '"Amount counted" is what the company owes back. It starts as the total they typed.' : '"Amount counted" is what comes off his money. It starts as what he typed.'} Only tax invoices go on the VAT claim sheet.</p>}
 
       <div className="flex flex-wrap gap-2 justify-between pt-2 border-t border-slate-200">
         <div className="flex gap-2">
@@ -448,7 +466,7 @@ export default function CashPurchasesPage() {
 
   const invoices = useMemo(() => {
     let list = data?.invoices || [];
-    if (sourceFilter === 'none') list = list.filter((i) => i.sourceId === null);
+    if (sourceFilter === 'none') list = list.filter((i) => i.sourceId === null && !isSupplier(i));
     else if (sourceFilter !== null) list = list.filter((i) => i.sourceId === sourceFilter);
     if (show === 'unchecked') list = list.filter((i) => !i.checked);
     if (show === 'flagged') list = list.filter((i) => i.mismatch || i.duplicate || i.aiStatus === 'failed');
@@ -458,8 +476,11 @@ export default function CashPurchasesPage() {
 
   const open = data?.invoices.find((i) => i.id === openId);
   const unchecked = data?.invoices.filter((i) => !i.checked).length || 0;
-  const noSource = data?.invoices.filter((i) => i.sourceId === null).length || 0;
+  const repay = data?.mode === 'repay';                       // pays himself and is paid back (staff page)
+  const owed = repay ? Math.round(-data.totals.withHim * 100) / 100 : undefined;
+  const noSource = repay ? 0 : data?.invoices.filter((i) => i.sourceId === null && !isSupplier(i)).length || 0;
   const pettyCount = data?.invoices.filter(isPetty).length || 0;
+  const supplierCount = data?.invoices.filter(isSupplier).length || 0;
   const invoiceCount = (data?.invoices.length || 0) - pettyCount;
   const buyer = cp.buyers.find((b) => String(b.id) === String(cp.employeeId));
 
@@ -472,7 +493,7 @@ export default function CashPurchasesPage() {
 
   return (
     <div className="min-h-screen bg-slate-50">
-      <PageHeader title="Cash Purchases" subtitle="Invoices the cash buyer photographs, and the money they came from" icon={HiCash} />
+      <PageHeader title="Cash Purchases" subtitle="Invoices sent from the phone, the money they came from, and what the company owes back" icon={HiCash} />
       <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
         {cp.error && (
           <div className="flex items-center gap-2 bg-rose-50 text-rose-700 rounded-lg p-3 text-sm">
@@ -495,7 +516,7 @@ export default function CashPurchasesPage() {
                 {cp.buyers.map((b) => <option key={b.id} value={b.id}>{b.name}{b.unchecked ? ` (${b.unchecked} to check)` : ''}</option>)}
               </select>
             ) : <p className="font-semibold text-slate-800">{buyer?.name}</p>}
-            {buyer && !buyer.enabled && <span className="text-xs text-amber-700 bg-amber-50 px-2 py-1 rounded-full">Link switched off</span>}
+            {buyer && !buyer.enabled && data && !repay && <span className="text-xs text-amber-700 bg-amber-50 px-2 py-1 rounded-full">Link switched off</span>}
             <button type="button" onClick={cp.reload} className="p-2 text-slate-500 hover:text-blue-600" title="Refresh"><HiRefresh className="w-5 h-5" /></button>
           </div>
         )}
@@ -505,11 +526,19 @@ export default function CashPurchasesPage() {
         {data && (
           <>
             <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-              <Stat label="Money given" value={`AED ${aed(data.totals.given)}`} hint={`${data.sources.length} cheques / cash`} />
-              <Stat label="Spent" value={`AED ${aed(data.totals.spent)}`}
-                hint={`${invoiceCount} invoice${invoiceCount === 1 ? '' : 's'} · ${pettyCount} petty cash`} />
-              <Stat label="Still with him" value={`AED ${aed(data.totals.withHim)}`} tone={data.totals.withHim < 0 ? 'rose' : 'emerald'}
-                hint={data.totals.withHim < 0 ? 'Invoices are more than the money recorded' : 'Should match the cash he holds'} />
+              {repay && (
+                <>
+                  <Stat label="Paid for the company" value={`AED ${aed(data.totals.spent)}`} hint={`${invoiceCount - supplierCount} paid · ${supplierCount} from suppliers`} />
+                  <Stat label="Repaid" value={`AED ${aed(data.totals.given)}`} hint={`${data.sources.length} repayment${data.sources.length === 1 ? '' : 's'}`} />
+                  <Stat label={owed < 0 ? 'Repaid too much' : 'Company owes'} value={`AED ${aed(Math.abs(owed))}`} tone={owed > 0.005 ? 'amber' : 'slate'}
+                    hint={owed > 0.005 ? 'Not paid back yet' : 'Nothing to pay back'} />
+                </>
+              )}
+              {!repay && <Stat label="Money given" value={`AED ${aed(data.totals.given)}`} hint={`${data.sources.length} cheques / cash`} />}
+              {!repay && <Stat label="Spent" value={`AED ${aed(data.totals.spent)}`}
+                hint={`${invoiceCount} invoice${invoiceCount === 1 ? '' : 's'} · ${pettyCount} petty cash`} />}
+              {!repay && <Stat label="Still with him" value={`AED ${aed(data.totals.withHim)}`} tone={data.totals.withHim < 0 ? 'rose' : 'emerald'}
+                hint={data.totals.withHim < 0 ? 'Invoices are more than the money recorded' : 'Should match the cash he holds'} />}
               <Stat label="To check" value={unchecked} tone={unchecked ? 'amber' : 'slate'} hint={noSource ? `${noSource} with no money source` : 'not ticked yet'} />
             </div>
 
@@ -517,19 +546,19 @@ export default function CashPurchasesPage() {
               {/* Money */}
               <section className="bg-white rounded-xl shadow-sm border border-slate-200 p-4 h-fit">
                 <div className="flex items-center justify-between mb-3">
-                  <h2 className="font-semibold text-slate-800">Money given</h2>
+                  <h2 className="font-semibold text-slate-800">{repay ? 'Repayments' : 'Money given'}</h2>
                   <div className="flex gap-1">
-                    <button type="button" onClick={() => setPanel('cheque')} className="px-2.5 py-1.5 text-xs rounded-lg bg-blue-50 text-blue-700 font-medium flex items-center gap-1"><HiPlus className="w-3.5 h-3.5" /> BPV cheque</button>
-                    <button type="button" onClick={() => setPanel('cash')} className="px-2.5 py-1.5 text-xs rounded-lg bg-emerald-50 text-emerald-700 font-medium flex items-center gap-1"><HiPlus className="w-3.5 h-3.5" /> Cash</button>
+                    {!repay && <button type="button" onClick={() => setPanel('cheque')} className="px-2.5 py-1.5 text-xs rounded-lg bg-blue-50 text-blue-700 font-medium flex items-center gap-1"><HiPlus className="w-3.5 h-3.5" /> BPV cheque</button>}
+                    <button type="button" onClick={() => setPanel('cash')} className="px-2.5 py-1.5 text-xs rounded-lg bg-emerald-50 text-emerald-700 font-medium flex items-center gap-1"><HiPlus className="w-3.5 h-3.5" /> {repay ? 'Record repayment' : 'Cash'}</button>
                   </div>
                 </div>
                 <div className="space-y-2">
-                  <button type="button" onClick={() => setSourceFilter(null)}
+                  {!repay && <button type="button" onClick={() => setSourceFilter(null)}
                     className={`w-full text-left text-sm px-3 py-2 rounded-lg border ${sourceFilter === null ? 'border-blue-500 bg-blue-50 font-medium' : 'border-slate-200'}`}>
                     All spending
-                  </button>
+                  </button>}
                   {data.sources.map((s) => (
-                    <SourceCard key={s.id} s={s} active={sourceFilter === s.id} onSelect={() => setSourceFilter(s.id)}
+                    <SourceCard key={s.id} s={s} repay={repay} active={!repay && sourceFilter === s.id} onSelect={() => { if (!repay) setSourceFilter(s.id); }}
                       onChanged={cp.reload} setError={cp.setError} />
                   ))}
                   {noSource > 0 && (
@@ -538,7 +567,7 @@ export default function CashPurchasesPage() {
                       {noSource} with no money source
                     </button>
                   )}
-                  {!data.sources.length && <p className="text-sm text-slate-500">No money recorded yet. Add the BPV cheques he is still spending.</p>}
+                  {!data.sources.length && <p className="text-sm text-slate-500">{repay ? 'Nothing repaid yet.' : 'No money recorded yet. Add the BPV cheques he is still spending.'}</p>}
                 </div>
               </section>
 
@@ -581,7 +610,7 @@ export default function CashPurchasesPage() {
                           {!petty && inv.invoiceNo && <span className="font-normal text-slate-500"> · #{inv.invoiceNo}</span>}
                         </p>
                         <p className="text-xs text-slate-500 truncate">
-                          {dmy(inv.invoiceDate || inv.createdAt)} · {inv.sourceLabel || <span className="text-amber-700">no money source</span>}{inv.site ? ` · ${inv.site}` : ''}
+                          {dmy(inv.invoiceDate || inv.createdAt)} · {isSupplier(inv) ? 'from the supplier, not paid' : repay ? 'paid by them' : inv.sourceLabel || <span className="text-amber-700">no money source</span>}{inv.site ? ` · ${inv.site}` : ''}
                           {petty && inv.purpose ? ` · "${inv.purpose}"` : ''}
                         </p>
                         <p className="text-xs text-slate-500 truncate mt-0.5">
@@ -590,7 +619,7 @@ export default function CashPurchasesPage() {
                         </p>
                       </button>
                       <div className="text-right flex-shrink-0">
-                        <p className="text-sm font-semibold text-slate-800 tabular-nums">{aed(inv.amount)}</p>
+                        <p className={`text-sm font-semibold tabular-nums ${isSupplier(inv) ? 'text-slate-400' : 'text-slate-800'}`}>{aed(isSupplier(inv) ? inv.invTotal : inv.amount)}</p>
                         {!petty && <p className="text-xs text-slate-500 tabular-nums">{inv.invVat ? `VAT ${aed(inv.invVat)}` : 'no VAT'}</p>}
                       </div>
                       <button type="button" onClick={() => quickCheck(inv)} title={inv.checked ? 'Checked: click to un-check' : 'Mark checked'}
@@ -621,14 +650,14 @@ export default function CashPurchasesPage() {
         )}
       </main>
 
-      <SlideOutPanel isOpen={!!open} onClose={() => setOpenId(null)} title={open ? `${isPetty(open) ? 'Petty cash' : 'Invoice'} · AED ${aed(open.amount)}` : ''}>
-        {open && <InvoiceDetail inv={open} sources={data.sources} onChanged={cp.reload} onClose={() => setOpenId(null)} setError={cp.setError} />}
+      <SlideOutPanel isOpen={!!open} onClose={() => setOpenId(null)} title={!open ? '' : isSupplier(open) ? 'Invoice from the supplier' : `${isPetty(open) ? 'Petty cash' : 'Invoice'} · AED ${aed(open.amount)}`}>
+        {open && <InvoiceDetail inv={open} repay={repay} sources={data.sources} onChanged={cp.reload} onClose={() => setOpenId(null)} setError={cp.setError} />}
       </SlideOutPanel>
       <SlideOutPanel isOpen={panel === 'cheque'} onClose={() => setPanel(null)} title="Add a BPV cheque">
         {panel === 'cheque' && <AddChequePanel employeeId={cp.employeeId} onAdded={cp.reload} onClose={() => setPanel(null)} />}
       </SlideOutPanel>
-      <SlideOutPanel isOpen={panel === 'cash'} onClose={() => setPanel(null)} title="Add cash given">
-        {panel === 'cash' && <AddCashPanel employeeId={cp.employeeId} onAdded={cp.reload} onClose={() => setPanel(null)} />}
+      <SlideOutPanel isOpen={panel === 'cash'} onClose={() => setPanel(null)} title={repay ? 'Record a repayment' : 'Add cash given'}>
+        {panel === 'cash' && <AddCashPanel owed={owed} employeeId={cp.employeeId} onAdded={cp.reload} onClose={() => setPanel(null)} />}
       </SlideOutPanel>
       <SlideOutPanel isOpen={panel === 'invoice'} onClose={() => setPanel(null)} title="Type in an invoice">
         {panel === 'invoice' && <AddInvoicePanel employeeId={cp.employeeId} sources={data?.sources || []} onAdded={cp.reload} onClose={() => setPanel(null)} />}

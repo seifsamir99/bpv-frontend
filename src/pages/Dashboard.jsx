@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { HiCurrencyDollar, HiUserGroup, HiDocumentText, HiChartBar, HiClipboardCheck, HiClipboardList, HiClock, HiCreditCard, HiReceiptTax, HiLocationMarker, HiBadgeCheck, HiScale, HiOfficeBuilding, HiBookOpen, HiSparkles, HiCash, HiCube, HiInbox, HiPencilAlt, HiTruck } from 'react-icons/hi';
 import AlertsPanel from '../components/AlertsPanel';
 import useDashboardAlerts from '../hooks/useDashboardAlerts';
+import { useAuth } from '../hooks/useAuth';
 
 const sections = [
   {
@@ -347,6 +348,7 @@ const sections = [
 
 export default function Dashboard() {
   const { alerts, dismissed, dismiss, restore, loading: alertsLoading, checkedAt, refresh, countsByModule } = useDashboardAlerts();
+  const { user, logout } = useAuth();
 
   return (
     <div className="min-h-screen bg-gradient-to-br from-slate-50 to-slate-100">
@@ -361,6 +363,13 @@ export default function Dashboard() {
               <h1 className="text-2xl font-bold text-slate-800">Newell Electromechanical Works LLC</h1>
               <p className="text-sm text-slate-500">Management Dashboard</p>
             </div>
+            {user && (
+              <div className="ml-auto flex flex-wrap justify-end gap-x-4 gap-y-1 text-sm text-slate-600">
+                <span className="text-slate-800">{user.name}</span>
+                {user.role === 'owner' && <Link to="/users" className="underline hover:text-slate-900">Logins</Link>}
+                <button type="button" onClick={logout} className="underline hover:text-slate-900">Log out</button>
+              </div>
+            )}
           </div>
         </div>
       </header>

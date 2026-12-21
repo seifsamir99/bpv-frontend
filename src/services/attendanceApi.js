@@ -1,13 +1,14 @@
 import axios from 'axios';
 
 import { API_BASE as API_BASE_URL } from './apiBase';
+import { watchLogin } from './loginWatch';
 
-const api = axios.create({
+const api = watchLogin(axios.create({
   baseURL: API_BASE_URL,
   headers: {
     'Content-Type': 'application/json',
   },
-});
+}));
 
 export const attendanceApi = {
   // Get attendance records, optionally filtered by type, month, and year

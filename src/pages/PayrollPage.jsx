@@ -13,6 +13,8 @@ import wpsApi from '../services/wpsApi';
 import { companyName } from '../utils/wpsCompanies';
 
 import { API_BASE as API_BASE_URL } from '../services/apiBase';
+import SlideOutPanel from '../components/SlideOutPanel';
+import PayslipsPanel from '../components/PayslipsPanel';
 const MONTH_NAMES = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 
 function fmt(n) {
@@ -132,6 +134,8 @@ export default function PayrollPage() {
     setDoublePickerDay(null);
     setShowDoublePanel(Object.keys(loaded).length > 0);
   }, [doubleKey]);
+
+  const [showPayslips, setShowPayslips] = useState(false);
 
   // Print dropdown
   const [showPrintMenu, setShowPrintMenu] = useState(false);
@@ -1244,6 +1248,13 @@ export default function PayrollPage() {
               >
                 {isLoading ? 'Loading...' : 'Calculate Payroll'}
               </button>
+              <button
+                onClick={() => setShowPayslips(true)}
+                className="px-4 py-2 rounded-lg border border-slate-300 text-slate-700 hover:bg-slate-50 transition-colors text-sm font-medium"
+                title="Show this month's payslip on each person's own page"
+              >
+                Payslips
+              </button>
               <div className="relative" ref={printMenuRef}>
                 <button
                   onClick={() => setShowPrintMenu(!showPrintMenu)}
@@ -1947,6 +1958,10 @@ export default function PayrollPage() {
           </div>
         )}
       </main>
+
+      <SlideOutPanel isOpen={showPayslips} onClose={() => setShowPayslips(false)} title={`Payslips · ${MONTH_NAMES[selectedMonth]} ${selectedYear}`}>
+        <PayslipsPanel year={selectedYear} month={selectedMonth} monthLabel={MONTH_NAMES[selectedMonth]} />
+      </SlideOutPanel>
 
       {wpsCompany && wpsRoster && (
         <React.Suspense fallback={null}>

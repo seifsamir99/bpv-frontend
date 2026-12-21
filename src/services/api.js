@@ -1,13 +1,14 @@
 import axios from 'axios';
 
 import { API_BASE } from './apiBase';
+import { watchLogin } from './loginWatch';
 
-const api = axios.create({
+const api = watchLogin(axios.create({
   baseURL: API_BASE,
   headers: {
     'Content-Type': 'application/json'
   }
-});
+}));
 
 // BPV API functions
 export const bpvApi = {

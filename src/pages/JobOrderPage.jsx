@@ -3,6 +3,7 @@ import { HiClipboardList, HiUpload, HiPlus, HiTrash, HiDownload, HiX, HiRefresh,
 import PageHeader from '../components/PageHeader';
 
 import { API_BASE } from '../services/apiBase';
+import { slowCall } from '../services/authApi';
 import { PREDEFINED_SITES } from '../constants/sites';
 
 const API = `${API_BASE}/job-order`;
@@ -437,7 +438,8 @@ export default function JobOrderPage() {
     const form = new FormData();
     form.append('file', file);
     try {
-      const res = await fetch(`${API}/extract`, { method: 'POST', body: form });
+      const { url, headers } = await slowCall('/job-order/extract');
+      const res = await fetch(url, { method: 'POST', body: form, headers });
       const json = await res.json();
       if (!json.success) throw new Error(json.error || 'Extraction failed');
       const d = json.data;

@@ -6,6 +6,7 @@ import {
 import PageHeader from '../components/PageHeader';
 
 import { API_BASE } from '../services/apiBase';
+import { slowCall } from '../services/authApi';
 
 const API = `${API_BASE}/credit-form`;
 
@@ -258,7 +259,8 @@ export default function CreditFormPage() {
     const form = new FormData();
     form.append('file', file);
     try {
-      const res = await fetch(`${API}/analyze`, { method: 'POST', body: form });
+      const { url, headers } = await slowCall('/credit-form/analyze');
+      const res = await fetch(url, { method: 'POST', body: form, headers });
       const json = await res.json();
       if (!json.success) throw new Error(json.error || 'Could not read this form');
       setDoc(json);

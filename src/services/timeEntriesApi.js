@@ -1,13 +1,14 @@
 import axios from 'axios';
 
 import { API_BASE as API_BASE_URL } from './apiBase';
+import { watchLogin } from './loginWatch';
 
-const api = axios.create({
+const api = watchLogin(axios.create({
   baseURL: API_BASE_URL,
   headers: {
     'Content-Type': 'application/json',
   },
-});
+}));
 
 // Only the owner's devices may change the Time Log. The key is saved in this
 // browser once, by opening /time-log?admin=<key>, and sent on every call; the

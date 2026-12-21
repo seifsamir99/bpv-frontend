@@ -28,12 +28,29 @@ import CreditFormPage from './pages/CreditFormPage';
 import AssistantKnowledgePage from './pages/AssistantKnowledgePage';
 import AssistantPage from './pages/AssistantPage';
 import AIChatWidget from './components/AIChatWidget';
+import UsersPage from './pages/UsersPage';
+import SetPasswordPage from './pages/SetPasswordPage';
+import AuthGate from './components/AuthGate';
+import { AuthProvider } from './hooks/useAuth';
 
 // Note: the engineer-facing pages (/checkin/:token and the labour sheet
 // /crew/:token) intentionally live on a separate deployment (bpv-checkin, its
 // own Vercel project) — not here — so a leaked link can never lead into this
 // app. /site-log below is the office's read/correct view of what they filled.
+// Everything here needs a login (AuthGate); the server refuses the calls by
+// itself as well. See directives/logins_and_staff_page.md.
 export default function App() {
+  return (
+    <AuthProvider>
+      <Routes>
+        <Route path="/set-password/:token" element={<SetPasswordPage />} />
+        <Route path="*" element={<AuthGate><Office /></AuthGate>} />
+      </Routes>
+    </AuthProvider>
+  );
+}
+
+function Office() {
   return (
     <>
       <Routes>
@@ -62,6 +79,7 @@ export default function App() {
         <Route path="/time-log" element={<TimeLogPage />} />
         <Route path="/site-log" element={<SiteLogPage />} />
         <Route path="/credit-form" element={<CreditFormPage />} />
+        <Route path="/users" element={<UsersPage />} />
         <Route path="/assistant" element={<AssistantPage />} />
         <Route path="/assistant-knowledge" element={<AssistantKnowledgePage />} />
       </Routes>

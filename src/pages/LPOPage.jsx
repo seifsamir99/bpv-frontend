@@ -3,6 +3,7 @@ import { HiDocumentText, HiUpload, HiPlus, HiTrash, HiDownload, HiPencil, HiX, H
 import PageHeader from '../components/PageHeader';
 
 import { API_BASE } from '../services/apiBase';
+import { slowCall } from '../services/authApi';
 import { PREDEFINED_SITES } from '../constants/sites';
 import { printPdf } from '../utils/printPdf';
 
@@ -465,7 +466,8 @@ export default function LPOPage() {
     const form = new FormData();
     form.append('file', file);
     try {
-      const res = await fetch(`${API}/extract`, { method: 'POST', body: form });
+      const { url, headers } = await slowCall('/lpo-gen/extract');
+      const res = await fetch(url, { method: 'POST', body: form, headers });
       const json = await res.json();
       if (!json.success) throw new Error(json.error || 'Extraction failed');
       const d = json.data;

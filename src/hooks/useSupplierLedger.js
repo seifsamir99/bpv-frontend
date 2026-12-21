@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import axios from 'axios';
 import { API_BASE as API_BASE_URL } from '../services/apiBase';
+import { slowCall } from '../services/authApi';
 
 // Supplier ledger (accounts payable). Balances/ageing are derived server-side;
 // the page only reads the summary or one supplier's statement and posts edits.
@@ -68,7 +69,8 @@ export async function extractStatement(files) {
   const form = new FormData();
   for (const f of files) form.append('files', f);
   try {
-    const res = await axios.post(`${BASE}/extract`, form);
+    const { url, headers } = await slowCall('/supplier-ledger/extract');
+    const res = await axios.post(url, form, { headers });
     return res.data;
   } catch (err) {
     return { success: false, error: err.response?.data?.error || err.message };

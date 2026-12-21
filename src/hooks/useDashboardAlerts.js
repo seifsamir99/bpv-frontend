@@ -260,7 +260,7 @@ export async function cashPurchaseAlerts() {
         module: 'cash-purchases',
         severity: 'amber',
         badge: 'red',
-        title: `${b.name}: ${open.length} cash purchase${open.length === 1 ? '' : 's'} to check`,
+        title: `${b.name}: ${open.length} invoice${open.length === 1 ? '' : 's'} to check`,
         detail: `AED ${fmtAED(total)} · newest ${fmtDate(new Date(open[0].createdAt))}`,
         link: '/cash-purchases',
         members: open.map(i => String(i.id)),

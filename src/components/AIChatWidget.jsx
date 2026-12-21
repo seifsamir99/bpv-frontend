@@ -5,7 +5,7 @@ import { useNavigate, useLocation } from 'react-router-dom';
 import MarkdownText from './MarkdownText';
 import AssistantCheckBadge from './AssistantCheckBadge';
 
-import { API_BASE as API_BASE_URL } from '../services/apiBase';
+import { slowCall } from '../services/authApi';
 
 // Newell Assistant: UAE accounting expert (backend: accounting_assistant.py).
 // The launcher button and the panel can each be dragged anywhere on screen;
@@ -216,7 +216,8 @@ export default function AIChatWidget() {
     setLoading(true);
 
     try {
-      const res = await axios.post(`${API_BASE_URL}/chat`, { message: text, history });
+      const { url, headers } = await slowCall('/chat');
+      const res = await axios.post(url, { message: text, history }, { headers });
       if (res.data.success) {
         setMessages((prev) => [...prev, {
           role: 'assistant',
