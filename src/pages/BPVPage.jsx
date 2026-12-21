@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { HiDocumentText, HiCreditCard, HiReceiptTax } from 'react-icons/hi';
+import { HiDocumentText, HiCreditCard, HiReceiptTax, HiTruck } from 'react-icons/hi';
 import { Link } from 'react-router-dom';
 import PageHeader from '../components/PageHeader';
 import VoucherList from '../components/VoucherList';
@@ -96,6 +96,13 @@ export default function BPVPage() {
           >
             <HiReceiptTax className="w-4 h-4" />
             Main Contractor Invoices
+          </Link>
+          <Link
+            to="/delivery-orders"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-slate-200 hover:bg-slate-300 text-slate-700 text-sm font-medium rounded-lg transition-colors"
+          >
+            <HiTruck className="w-4 h-4" />
+            Delivery Orders
           </Link>
         </div>
       </div>

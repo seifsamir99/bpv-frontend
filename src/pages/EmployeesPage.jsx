@@ -1,7 +1,8 @@
 import React, { useState, useMemo, useEffect } from 'react';
-import { HiUserGroup, HiPlus, HiSearch, HiFilter, HiPencil, HiTrash, HiX, HiExclamationCircle, HiSwitchHorizontal, HiRefresh, HiLink, HiCheck, HiClipboardList, HiLocationMarker, HiCube, HiCash } from 'react-icons/hi';
+import { HiUserGroup, HiPlus, HiSearch, HiFilter, HiPencil, HiTrash, HiX, HiExclamationCircle, HiSwitchHorizontal, HiRefresh, HiLink, HiCheck, HiClipboardList, HiLocationMarker, HiCube, HiCash, HiTruck } from 'react-icons/hi';
 import { setMaterialRequestAccess } from '../services/materialRequestsApi';
 import { setCashPurchaseAccess } from '../services/cashPurchasesApi';
+import { setDeliveryOrderAccess } from '../services/deliveryOrdersApi';
 import axios from 'axios';
 import PageHeader from '../components/PageHeader';
 import SlideOutPanel from '../components/SlideOutPanel';
@@ -100,6 +101,23 @@ export default function EmployeesPage() {
       + 'He will photograph each supplier invoice and record cash he receives. It counts against his money straight away.')) return;
     try {
       await setCashPurchaseAccess(employee.employeeId, on);
+      refresh();
+    } catch (err) {
+      alert(err.message);
+    }
+  };
+
+  const handleCopyDeliveryLink = (employee) => {
+    navigator.clipboard.writeText(`${CHECKIN_BASE_URL}/do/${employee.checkinToken}`);
+    setCopiedId(`do-${employee.employeeId}`);
+    setTimeout(() => setCopiedId(null), 1500);
+  };
+
+  // Who may photograph delivery notes at /do/<token> when goods arrive at site.
+  // Same personal token as the other links. Off keeps what was sent.
+  const handleToggleDeliveryOrder = async (employee) => {
+    try {
+      await setDeliveryOrderAccess(employee.employeeId, !employee.deliveryOrderEnabled);
       refresh();
     } catch (err) {
       alert(err.message);
@@ -546,6 +564,33 @@ export default function EmployeesPage() {
                             title="Copy Cash Purchases Link"
                           >
                             {copiedId === `cash-${employee.employeeId}` ? (
+                              <HiCheck className="w-4 h-4 text-emerald-600" />
+                            ) : (
+                              <HiLink className="w-4 h-4" />
+                            )}
+                          </button>
+                        )}
+                        <button
+                          onClick={() => handleToggleDeliveryOrder(employee)}
+                          className={`p-2 rounded-lg transition-colors ${
+                            employee.deliveryOrderEnabled
+                              ? 'text-orange-600 bg-orange-50 hover:bg-orange-100'
+                              : 'text-slate-300 hover:text-orange-600 hover:bg-orange-50'
+                          }`}
+                          title={employee.deliveryOrderEnabled
+                            ? 'Can send delivery orders from site. Click to remove access'
+                            : 'Let this person photograph delivery orders at site'}
+                        >
+                          <HiTruck className="w-4 h-4" />
+                        </button>
+                        {employee.deliveryOrderEnabled && (
+                          <button
+                            onClick={() => handleCopyDeliveryLink(employee)}
+                            disabled={!employee.checkinToken}
+                            className="p-2 text-slate-400 hover:text-orange-600 hover:bg-orange-50 rounded-lg transition-colors disabled:opacity-30"
+                            title="Copy Delivery Orders Link"
+                          >
+                            {copiedId === `do-${employee.employeeId}` ? (
                               <HiCheck className="w-4 h-4 text-emerald-600" />
                             ) : (
                               <HiLink className="w-4 h-4" />

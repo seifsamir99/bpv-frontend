@@ -1,6 +1,6 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
-import { HiCurrencyDollar, HiUserGroup, HiDocumentText, HiChartBar, HiClipboardCheck, HiClipboardList, HiClock, HiCreditCard, HiReceiptTax, HiLocationMarker, HiBadgeCheck, HiScale, HiOfficeBuilding, HiBookOpen, HiSparkles, HiCash, HiCube, HiInbox, HiPencilAlt } from 'react-icons/hi';
+import { HiCurrencyDollar, HiUserGroup, HiDocumentText, HiChartBar, HiClipboardCheck, HiClipboardList, HiClock, HiCreditCard, HiReceiptTax, HiLocationMarker, HiBadgeCheck, HiScale, HiOfficeBuilding, HiBookOpen, HiSparkles, HiCash, HiCube, HiInbox, HiPencilAlt, HiTruck } from 'react-icons/hi';
 import AlertsPanel from '../components/AlertsPanel';
 import useDashboardAlerts from '../hooks/useDashboardAlerts';
 
@@ -289,6 +289,19 @@ const sections = [
     hoverGradient: 'hover:from-teal-600 hover:to-teal-700',
     iconBg: 'bg-teal-100',
     iconColor: 'text-teal-600',
+    disabled: false,
+  },
+  {
+    id: 'delivery-orders',
+    title: 'Delivery Orders',
+    description: 'Signed Delivery Notes & What Is Still to Come per LPO',
+    icon: HiTruck,
+    path: '/delivery-orders',
+    color: 'slate',
+    gradient: 'from-slate-500 to-slate-600',
+    hoverGradient: 'hover:from-slate-600 hover:to-slate-700',
+    iconBg: 'bg-slate-100',
+    iconColor: 'text-slate-600',
     disabled: false,
   },
   {

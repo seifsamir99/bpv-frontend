@@ -4,7 +4,7 @@
  *
  * Each alert: { id, group, module, severity, title, detail, link, amount? }
  *   group    'signatures' | 'requests' | 'cheques' | 'data' | 'system'
- *   module   the dashboard card it badges: 'cheque-signatures' | 'material-requests' | 'cash-purchases' | 'pdc' | 'accounts' | 'time-log' | 'assistant-knowledge'
+ *   module   the dashboard card it badges: 'cheque-signatures' | 'material-requests' | 'cash-purchases' | 'delivery-orders' | 'pdc' | 'accounts' | 'time-log' | 'assistant-knowledge'
  *   severity 'red' (act today) | 'amber' (coming up / take a look)
  *   members  what the alert is about, for dismissing (see below)
  *   badge    'red' colours the card's number red without making the line itself urgent
@@ -211,6 +211,29 @@ export async function materialRequestAlerts() {
   }));
 }
 
+// --- Delivery orders -----------------------------------------------------------
+
+// Delivery notes (from the engineers or a scan) nobody has checked yet: until
+// they are, they don't count as delivered. Members are their ids, so a
+// dismissed line comes back with a new one.
+export async function deliveryOrderAlerts() {
+  const res = await axios.get(`${API_BASE}/delivery-orders/unchecked`);
+  const { ids = [], newest, suppliers = [] } = (res.data && res.data.data) || {};
+  if (!ids.length) return [];
+  const names = suppliers.slice(0, 3).join(', ') + (suppliers.length > 3 ? '…' : '');
+  return [{
+    id: 'delivery-orders',
+    group: 'requests',
+    module: 'delivery-orders',
+    severity: 'amber',
+    title: `${ids.length} delivery order${ids.length === 1 ? '' : 's'} to check`,
+    detail: `${names ? `${names} · ` : ''}newest added ${fmtDate(new Date(newest))}`,
+    link: '/delivery-orders',
+    members: ids.map(String),
+    count: ids.length,
+  }];
+}
+
 // --- Cash purchases ----------------------------------------------------------
 
 // What the buyer sent that the office hasn't dealt with: one line for purchases
@@ -402,9 +425,10 @@ export function useDashboardAlerts() {
     // One voucher fetch feeds both the cheque and the cheque-date checks.
     const bpvPromise = bpvApi.getAll();
 
-    const [signatures, requests, cash, cheques, chequeDates, checkouts, updater, dismissals] = await Promise.allSettled([
+    const [signatures, requests, deliveries, cash, cheques, chequeDates, checkouts, updater, dismissals] = await Promise.allSettled([
       unsignedChequeAlerts(),
       materialRequestAlerts(),
+      deliveryOrderAlerts(),
       cashPurchaseAlerts(),
       bpvPromise.then(bpv => buildPdcList(bpv)).then(({ pdcs }) => pdcAlerts(pdcs, today)),
       bpvPromise.then(bpv => unreadableChequeDateAlerts(bpv.data || [])),
@@ -422,6 +446,7 @@ export function useDashboardAlerts() {
     setAlerts([
       ...take(signatures, 'cheque signatures'),
       ...take(requests, 'material requests'),
+      ...take(deliveries, 'delivery orders'),
       ...take(cash, 'cash purchases'),
       ...take(cheques, 'PDC cheques'),
       ...take(chequeDates, 'cheque dates'),
