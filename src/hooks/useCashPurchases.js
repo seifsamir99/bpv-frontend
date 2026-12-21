@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { listBuyers, getOverview } from '../services/cashPurchasesApi';
+import { markCashSeen } from './useDashboardAlerts';
 
 // The office's Cash Purchases page: the people with a cash-purchase link, and
 // for the chosen one, his money sources (with what's left) and his invoices.
@@ -40,6 +41,12 @@ export default function useCashPurchases() {
 
   useEffect(() => { loadBuyers(); }, [loadBuyers]);
   useEffect(() => { setData(null); load(); }, [load]);
+
+  // Cash he recorded counts as new on the Dashboard card until it is shown here.
+  // If saving that fails, the number just stays until the next visit.
+  useEffect(() => {
+    if (data) markCashSeen(data.employee.id, data.sources).catch(() => {});
+  }, [data]);
 
   const pending = data?.invoices?.some((i) => i.aiStatus === 'pending');
   useEffect(() => {

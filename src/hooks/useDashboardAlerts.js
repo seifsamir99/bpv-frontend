@@ -7,6 +7,8 @@
  *   module   the dashboard card it badges: 'cheque-signatures' | 'material-requests' | 'cash-purchases' | 'pdc' | 'accounts' | 'time-log' | 'assistant-knowledge'
  *   severity 'red' (act today) | 'amber' (coming up / take a look)
  *   members  what the alert is about, for dismissing (see below)
+ *   badge    'red' colours the card's number red without making the line itself urgent
+ *   seenKey  clears by itself once the office opens the page (see cashPurchaseAlerts)
  *
  * Dismissing: the user can hide an alert they don't care about. What is
  * stored is the alert's id and its members, on the server
@@ -33,6 +35,9 @@ const PDC_WINDOW_DAYS = 7;       // amber: due in the next week
 const PDC_OVERDUE_DAYS = 30;     // red: due today or overdue up to a month; older ones are summarised
 const MISSING_CHECKOUT_DAYS = 7; // look this far back for a check-in with no check-out
 const UPDATER_GRACE_DAYS = 2;    // the assistant self-update may run this late before it is flagged
+
+const CASH_POLL_MS = 60 * 1000;   // how often an open dashboard looks for new cash purchases
+const MAX_SEEN = 200;            // newest cash records marked seen at once (the server caps a list)
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -208,30 +213,62 @@ export async function materialRequestAlerts() {
 
 // --- Cash purchases ----------------------------------------------------------
 
-// One line per cash buyer with invoices the office hasn't ticked Checked yet.
-// Members are the invoice ids, so a dismissed line comes back with a new invoice.
+// What the buyer sent that the office hasn't dealt with: one line for purchases
+// not ticked Checked yet (members are their ids, so a dismissed line comes back
+// with a new one), and one per cash amount he recorded at site. Cash has no
+// Checked tick, so it counts as new until /cash-purchases is opened, which
+// calls markCashSeen(). Both feed the red number on the Cash Purchases card.
+const cashSeenKey = (employeeId) => `cash-in-${employeeId}`;
+
 export async function cashPurchaseAlerts() {
   const res = await axios.get(`${API_BASE}/cash-purchases/buyers`);
-  const buyers = ((res.data && res.data.data) || []).filter(b => b.unchecked > 0);
-  const out = [];
-  for (const b of buyers) {
+  const buyers = (res.data && res.data.data) || [];
+  const perBuyer = await Promise.all(buyers.map(async (b) => {
     const ov = await axios.get(`${API_BASE}/cash-purchases/${b.id}`);
-    const open = ((ov.data && ov.data.data && ov.data.data.invoices) || []).filter(i => !i.checked);
-    if (!open.length) continue;
-    const total = open.reduce((s, i) => s + Number(i.amount || 0), 0);
-    out.push({
-      id: `cash-${b.id}`,
-      group: 'requests',
-      module: 'cash-purchases',
-      severity: 'amber',
-      title: `${b.name}: ${open.length} cash purchase${open.length === 1 ? '' : 's'} to check`,
-      detail: `AED ${fmtAED(total)} · newest ${fmtDate(new Date(open[0].createdAt))}`,
-      link: '/cash-purchases',
-      members: open.map(i => String(i.id)),
-      count: open.length,
+    const { invoices = [], sources = [] } = (ov.data && ov.data.data) || {};
+    const out = [];
+
+    const open = invoices.filter(i => !i.checked);
+    if (open.length) {
+      const total = open.reduce((s, i) => s + Number(i.amount || 0), 0);
+      out.push({
+        id: `cash-${b.id}`,
+        group: 'requests',
+        module: 'cash-purchases',
+        severity: 'amber',
+        badge: 'red',
+        title: `${b.name}: ${open.length} cash purchase${open.length === 1 ? '' : 's'} to check`,
+        detail: `AED ${fmtAED(total)} · newest ${fmtDate(new Date(open[0].createdAt))}`,
+        link: '/cash-purchases',
+        members: open.map(i => String(i.id)),
+        count: open.length,
+      });
+    }
+
+    sources.filter(s => s.kind === 'cash' && s.addedBy === 'employee').forEach((s) => {
+      out.push({
+        id: `cash-in-${b.id}-${s.id}`,
+        seenKey: cashSeenKey(b.id),
+        group: 'requests',
+        module: 'cash-purchases',
+        severity: 'amber',
+        badge: 'red',
+        title: `${b.name} received AED ${fmtAED(Number(s.amount))} cash${s.givenBy ? ` from ${s.givenBy}` : ''}`,
+        detail: `${s.date ? `${fmtDate(new Date(`${s.date}T00:00:00`))} · ` : ''}recorded on the phone · clears when you open Cash Purchases`,
+        link: '/cash-purchases',
+        members: [String(s.id)],
+      });
     });
-  }
-  return out;
+    return out;
+  }));
+  return perBuyer.flat();
+}
+
+// Called by /cash-purchases once it has shown the buyer's cash.
+export async function markCashSeen(employeeId, sources) {
+  const ids = sources.filter(s => s.kind === 'cash' && s.addedBy === 'employee').map(s => String(s.id));
+  if (!ids.length) return;
+  await axios.post(DISMISSED_URL, { alertId: cashSeenKey(employeeId), members: ids.slice(-MAX_SEEN) });
 }
 
 // --- System ----------------------------------------------------------------
@@ -321,9 +358,12 @@ async function fetchDismissed() {
 
 export const canDismiss = (alert) => alert.dismissible !== false;
 
+// What a dismissal is stored under: normally the alert's own id.
+const keyOf = (alert) => alert.seenKey || alert.id;
+
 export function isDismissed(alert, map) {
   if (!canDismiss(alert)) return false;
-  const stored = map[alert.id];
+  const stored = map[keyOf(alert)];
   if (!stored) return false;
   const seen = new Set(stored);
   return (alert.members || []).every(m => seen.has(m));
@@ -395,6 +435,35 @@ export function useDashboardAlerts() {
 
   useEffect(() => { refresh(); }, [refresh]);
 
+  // The buyer sends things all day while this page sits open, so look for new
+  // ones every minute and whenever the tab is looked at again. Only this one
+  // check: it is light, and the panel doesn't flash. A failed look is skipped.
+  useEffect(() => {
+    let alive = true;
+    const look = async () => {
+      if (document.visibilityState !== 'visible') return;
+      try {
+        const [cash, saved] = await Promise.all([cashPurchaseAlerts(), axios.get(DISMISSED_URL)]);
+        if (!alive) return;
+        const map = (saved.data && saved.data.data) || {};
+        const seen = Object.fromEntries(cash.filter(a => a.seenKey && map[a.seenKey]).map(a => [a.seenKey, map[a.seenKey]]));
+        setDismissedMap(prev => ({ ...prev, ...seen }));
+        setAlerts((prev) => {
+          if (prev.some(a => a.id === 'sys-backend-down')) return prev;
+          const rest = prev.filter(a => a.module !== 'cash-purchases' && a.id !== 'sys-check-cash purchases');
+          return [...rest, ...cash];
+        });
+      } catch { /* next look will do */ }
+    };
+    const timer = setInterval(look, CASH_POLL_MS);
+    document.addEventListener('visibilitychange', look);
+    return () => {
+      alive = false;
+      clearInterval(timer);
+      document.removeEventListener('visibilitychange', look);
+    };
+  }, []);
+
   // Both change the panel straight away, then save; if the save fails the
   // change is undone and the user told, so the panel never shows a state
   // the other devices don't have.
@@ -406,11 +475,11 @@ export function useDashboardAlerts() {
       before = prev;
       // Keep members seen before as well (the server does the same union),
       // so a summary that briefly shrank and grew back stays dismissed.
-      const merged = Array.from(new Set([...(prev[alert.id] || []), ...members]));
-      return { ...prev, [alert.id]: merged };
+      const merged = Array.from(new Set([...(prev[keyOf(alert)] || []), ...members]));
+      return { ...prev, [keyOf(alert)]: merged };
     });
     try {
-      const res = await axios.post(DISMISSED_URL, { alertId: alert.id, members });
+      const res = await axios.post(DISMISSED_URL, { alertId: keyOf(alert), members });
       const saved = res.data && res.data.data;
       if (saved) setDismissedMap(prev => ({ ...prev, ...saved }));
     } catch (e) {
@@ -436,7 +505,7 @@ export function useDashboardAlerts() {
   }, []);
 
   const visible = useMemo(() => alerts.filter(a => !isDismissed(a, dismissedMap)), [alerts, dismissedMap]);
-  const dismissed = useMemo(() => alerts.filter(a => isDismissed(a, dismissedMap)), [alerts, dismissedMap]);
+  const dismissed = useMemo(() => alerts.filter(a => !a.seenKey && isDismissed(a, dismissedMap)), [alerts, dismissedMap]);
 
   // Badge per dashboard card: how many alerts still showing, and the worst severity.
   const countsByModule = useMemo(() => {
@@ -445,7 +514,7 @@ export function useDashboardAlerts() {
       if (!a.module) return;
       const cur = out[a.module] || { count: 0, severity: 'amber' };
       cur.count += a.count || 1;
-      if (a.severity === 'red') cur.severity = 'red';
+      if (a.severity === 'red' || a.badge === 'red') cur.severity = 'red';
       out[a.module] = cur;
     });
     return out;
