@@ -178,7 +178,7 @@ export default function ChequeWriterPage() {
     <div className="min-h-screen bg-slate-50">
       <PageHeader title="Cheque Writer" subtitle="Print a cheque and save its BPV in one step" icon={HiCreditCard} />
 
-      <main className="max-w-screen-2xl mx-auto px-4 sm:px-6 lg:px-8 py-6">
+      <main className="w-full px-4 sm:px-6 lg:px-10 py-6">
         <div className="flex flex-wrap items-center justify-between gap-3 mb-5">
           <div className="flex gap-1 border-b border-slate-200">
             {[['write', 'Write cheque'], ['history', `Printed cheques (${prints.length})`], ['payees', `Saved payees (${savedPayees.length})`], ['layouts', 'Cheque layouts']].map(([k, label]) => (
