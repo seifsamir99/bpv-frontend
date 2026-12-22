@@ -178,7 +178,7 @@ export default function ChequeWriterPage() {
     <div className="min-h-screen bg-slate-50">
       <PageHeader title="Cheque Writer" subtitle="Print a cheque and save its BPV in one step" icon={HiCreditCard} />
 
-      <main className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-6">
+      <main className="max-w-screen-2xl mx-auto px-4 sm:px-6 lg:px-8 py-6">
         <div className="flex flex-wrap items-center justify-between gap-3 mb-5">
           <div className="flex gap-1 border-b border-slate-200">
             {[['write', 'Write cheque'], ['history', `Printed cheques (${prints.length})`], ['payees', `Saved payees (${savedPayees.length})`], ['layouts', 'Cheque layouts']].map(([k, label]) => (
@@ -346,7 +346,7 @@ export default function ChequeWriterPage() {
                 <thead className="bg-slate-50 text-slate-500">
                   <tr>
                     {['Printed', 'Book', 'Cheque no', 'BPV', 'Payee', 'For', 'Cheque date', 'Amount', ''].map((h, i) => (
-                      <th key={i} className={`font-medium px-4 py-2 ${h === 'Amount' ? 'text-right' : 'text-left'}`}>{h}</th>
+                      <th key={i} className={`font-medium px-4 py-2 whitespace-nowrap ${h === 'Amount' ? 'text-right' : 'text-left'}`}>{h}</th>
                     ))}
                   </tr>
                 </thead>
@@ -356,9 +356,9 @@ export default function ChequeWriterPage() {
                       <td className="px-4 py-2 whitespace-nowrap">{showDate(p.printedAt.slice(0, 10))}</td>
                       <td className="px-4 py-2">{p.bank}</td>
                       <td className="px-4 py-2 font-medium">{p.chequeNo}</td>
-                      <td className="px-4 py-2">{p.status === 'void' ? 'Void' : `${p.bpvNo} · ${p.kind}`}</td>
-                      <td className="px-4 py-2">{p.payee}</td>
-                      <td className="px-4 py-2">{purposeLabel[p.purpose]}{p.projectCode ? ` · ${p.projectCode}` : ''}</td>
+                      <td className="px-4 py-2 whitespace-nowrap">{p.status === 'void' ? 'Void' : `${p.bpvNo} · ${p.kind}`}</td>
+                      <td className="px-4 py-2 min-w-[16rem]">{p.payee}</td>
+                      <td className="px-4 py-2 whitespace-nowrap">{purposeLabel[p.purpose]}{p.projectCode ? ` · ${p.projectCode}` : ''}</td>
                       <td className="px-4 py-2 whitespace-nowrap">{showDate(p.chequeDate)}</td>
                       <td className="px-4 py-2 text-right whitespace-nowrap">{money(p.amount)}</td>
                       <td className="px-4 py-2 whitespace-nowrap text-right space-x-3">
@@ -391,16 +391,16 @@ export default function ChequeWriterPage() {
                 <thead className="bg-slate-50 text-slate-500">
                   <tr>
                     {['Payee', 'For', 'Site', 'Description', 'Crossing', 'Cheques', 'Last cheque', ''].map((h, i) => (
-                      <th key={i} className="font-medium px-4 py-2 text-left">{h}</th>
+                      <th key={i} className="font-medium px-4 py-2 text-left whitespace-nowrap">{h}</th>
                     ))}
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
                   {savedPayees.map(p => (
                     <tr key={p.id}>
-                      <td className="px-4 py-2 font-medium">{p.name}</td>
-                      <td className="px-4 py-2">{purposeLabel[p.purpose]}</td>
-                      <td className="px-4 py-2">{p.projectCode || '-'}</td>
+                      <td className="px-4 py-2 font-medium min-w-[16rem]">{p.name}</td>
+                      <td className="px-4 py-2 whitespace-nowrap">{purposeLabel[p.purpose]}</td>
+                      <td className="px-4 py-2 whitespace-nowrap">{p.projectCode || '-'}</td>
                       <td className="px-4 py-2 max-w-xs truncate" title={p.description}>{p.description || '-'}</td>
                       <td className="px-4 py-2">{p.acPayee ? 'A/C payee only' : 'None'}</td>
                       <td className="px-4 py-2">{p.timesUsed}</td>
