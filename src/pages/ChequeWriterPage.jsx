@@ -7,9 +7,11 @@ import ChequePreview from '../components/ChequePreview';
 import ChequeLayoutEditor from '../components/ChequeLayoutEditor';
 import { useChequeWriter } from '../hooks/useChequeWriter';
 import {
-  amountWords, printCheque, printPdf, voidPrint, openPdfTab, showPdf, savePayee, deletePayee, bpvPdf,
+  amountWords, printCheque, printPdf, voidPrint, openPdfTab, showPdf, savePayee, deletePayee,
 } from '../services/chequeWriterApi';
 import { siteOptions } from '../constants/sites';
+import { printVoucher } from '../utils/printVoucher';
+import { bpvApi } from '../services/api';
 
 // Type a cheque once: it prints on the leaf and becomes its own BPV (PDC or
 // CDC by its date), tagged with what it was for. The signature is never
@@ -142,9 +144,14 @@ export default function ChequeWriterPage() {
     setBusy(false);
   };
 
+  // The voucher in the same design as the print icon on /bpv.
   const printBpv = async (bpvNo) => {
-    const pdfTab = openPdfTab();
-    try { showPdf(pdfTab, await bpvPdf(bpvNo)); } catch (e) { if (pdfTab) pdfTab.close(); setError(e.message); }
+    try {
+      const res = await bpvApi.getOne(bpvNo);
+      const voucher = res?.data || res;
+      if (!voucher?.lineItems) throw new Error(`BPV ${bpvNo} was not found`);
+      printVoucher(voucher);
+    } catch (e) { setError(e.message); }
   };
 
   const reprint = async (p) => {

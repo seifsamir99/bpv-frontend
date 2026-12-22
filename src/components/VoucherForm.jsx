@@ -2,6 +2,7 @@ import React, { useState, useEffect, useMemo } from 'react';
 import { HiTrash, HiPrinter, HiDocumentDownload, HiExclamationCircle } from 'react-icons/hi';
 import LineItemsTable from './LineItemsTable';
 import { bpvApi } from '../services/api';
+import { printVoucher } from '../utils/printVoucher';
 
 export default function VoucherForm({ voucher, onSave, onDelete, onClose, suggestedBpvNo, vouchers = [] }) {
   // An edit always receives a voucher object; a new voucher receives null.
@@ -122,9 +123,7 @@ export default function VoucherForm({ voucher, onSave, onDelete, onClose, sugges
   };
 
   const handlePrint = () => {
-    if (voucher?.id) {
-      window.open(bpvApi.getPdfUrl(voucher.id), '_blank');
-    }
+    if (voucher?.id) printVoucher(voucher);
   };
 
   return (

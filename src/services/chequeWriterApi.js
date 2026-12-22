@@ -47,9 +47,6 @@ const pdfBlob = async (fn, fallback) => {
   }
 };
 
-// The BPV voucher a cheque made, as the BPV page prints it.
-export const bpvPdf = (bpvNo) =>
-  pdfBlob(() => axios.get(`${API_BASE}/bpv/${encodeURIComponent(bpvNo)}/pdf`, { responseType: 'blob' }), 'Failed to make the BPV PDF');
 export const printPdf = (id) =>
   pdfBlob(() => axios.get(`${API}/prints/${id}/pdf`, { responseType: 'blob' }), 'Failed to make the cheque PDF');
 
