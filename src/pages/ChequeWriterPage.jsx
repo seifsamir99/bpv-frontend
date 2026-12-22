@@ -7,8 +7,9 @@ import ChequePreview from '../components/ChequePreview';
 import ChequeLayoutEditor from '../components/ChequeLayoutEditor';
 import { useChequeWriter } from '../hooks/useChequeWriter';
 import {
-  amountWords, printCheque, printPdf, voidPrint, openPdfTab, showPdf,
+  amountWords, printCheque, printPdf, voidPrint, openPdfTab, showPdf, savePayee, deletePayee, bpvPdf,
 } from '../services/chequeWriterApi';
+import { siteOptions } from '../constants/sites';
 
 // Type a cheque once: it prints on the leaf and becomes its own BPV (PDC or
 // CDC by its date), tagged with what it was for. The signature is never
@@ -22,6 +23,8 @@ const PURPOSES = [
   ['cash', 'Cash / petty cash'],
 ];
 const purposeLabel = Object.fromEntries(PURPOSES);
+// What a cheque can be tagged to a site for: the money spent on a site.
+const SITE_PURPOSES = ['supplier', 'cash'];
 
 const todayIso = () => {
   const d = new Date();
@@ -44,7 +47,7 @@ const emptyForm = (book) => ({
 });
 
 export default function ChequeWriterPage() {
-  const { books, prints, payees, projects, loading, error, setError, reload, replaceBook } = useChequeWriter();
+  const { books, prints, payees, savedPayees, reloadPayees, projects, loading, error, setError, reload, replaceBook } = useChequeWriter();
   const [tab, setTab] = useState('write');
   const [form, setForm] = useState(emptyForm(null));
   const [words, setWords] = useState('');
@@ -73,6 +76,28 @@ export default function ChequeWriterPage() {
   }, [form.amount, book]);
 
   const set = (key, value) => setForm(f => ({ ...f, [key]: value }));
+  const savedOf = (name) => savedPayees.find(p => p.name.trim().toLowerCase() === String(name || '').trim().toLowerCase());
+  // Picking (or typing) a saved payee fills in what it's for, its site and the crossing.
+  const setPayee = (name) => {
+    const saved = savedOf(name);
+    setForm(f => (saved
+      ? { ...f, payee: name, purpose: saved.purpose, projectCode: saved.projectCode || '', acPayee: saved.acPayee }
+      : { ...f, payee: name }));
+  };
+  const [payeeNote, setPayeeNote] = useState('');
+  const doSavePayee = async () => {
+    if (!form.payee.trim()) return;
+    try {
+      const p = await savePayee({ name: form.payee, purpose: form.purpose,
+        projectCode: SITE_PURPOSES.includes(form.purpose) ? form.projectCode : '', acPayee: form.acPayee });
+      setPayeeNote(`Saved: ${p.name}`);
+      reloadPayees();
+    } catch (e) { setError(e.message); }
+  };
+  const removePayee = async (p) => {
+    if (!window.confirm(`Remove ${p.name} from the saved payees? Cheques already printed stay as they are.`)) return;
+    try { await deletePayee(p.id); reloadPayees(); } catch (e) { setError(e.message); }
+  };
   const pickBook = (id) => {
     const b = books.find(x => x.id === Number(id));
     setForm(f => ({ ...f, bookId: b.id, chequeNo: b.nextChequeNo }));
@@ -87,7 +112,7 @@ export default function ChequeWriterPage() {
     const pdfTab = openPdfTab();
     setBusy(true); setError(null); setDone(null);
     const payload = { ...form, amount: Number(form.amount), kind: form.kind || undefined,
-      projectCode: form.purpose === 'supplier' ? form.projectCode : '' };
+      projectCode: SITE_PURPOSES.includes(form.purpose) ? form.projectCode : '' };
     let printed;
     try {
       try {
@@ -110,8 +135,14 @@ export default function ChequeWriterPage() {
       setDone({ ...printed, pdfFailed: true });
     }
     await reload();
+    reloadPayees();
     setForm(f => ({ ...emptyForm(book), bookId: f.bookId, chequeNo: printed.chequeNo ? nextNo(printed.chequeNo) : '' }));
     setBusy(false);
+  };
+
+  const printBpv = async (bpvNo) => {
+    const pdfTab = openPdfTab();
+    try { showPdf(pdfTab, await bpvPdf(bpvNo)); } catch (e) { if (pdfTab) pdfTab.close(); setError(e.message); }
   };
 
   const reprint = async (p) => {
@@ -141,7 +172,7 @@ export default function ChequeWriterPage() {
       <main className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-6">
         <div className="flex flex-wrap items-center justify-between gap-3 mb-5">
           <div className="flex gap-1 border-b border-slate-200">
-            {[['write', 'Write cheque'], ['history', `Printed cheques (${prints.length})`], ['layouts', 'Cheque layouts']].map(([k, label]) => (
+            {[['write', 'Write cheque'], ['history', `Printed cheques (${prints.length})`], ['payees', `Saved payees (${savedPayees.length})`], ['layouts', 'Cheque layouts']].map(([k, label]) => (
               <button key={k} type="button" onClick={() => setTab(k)}
                 className={`px-4 py-2 text-sm -mb-px border-b-2 ${tab === k ? 'border-blue-600 text-slate-900 font-medium' : 'border-transparent text-slate-500 hover:text-slate-700'}`}>
                 {label}
@@ -180,9 +211,21 @@ export default function ChequeWriterPage() {
               </div>
 
               <div>
-                <label className="input-label">Pay to</label>
-                <AutocompleteInput value={form.payee} onChange={(v) => set('payee', v)} suggestions={payees}
-                  placeholder="Company or person" className="input-field" />
+                <div className="flex items-baseline justify-between">
+                  <label className="input-label">Pay to</label>
+                  {form.payee.trim() && (
+                    <button type="button" onClick={doSavePayee} className="text-xs text-blue-600 hover:text-blue-800">
+                      {savedOf(form.payee) ? 'Update saved payee' : 'Save payee'}
+                    </button>
+                  )}
+                </div>
+                <AutocompleteInput value={form.payee} onChange={(v) => { setPayee(v); setPayeeNote(''); }} suggestions={payees}
+                  placeholder="Start typing: saved payees come first" className="input-field" />
+                {payeeNote ? (
+                  <p className="text-xs text-green-700 mt-1">{payeeNote}</p>
+                ) : savedOf(form.payee) && (
+                  <p className="text-xs text-slate-400 mt-1">Saved payee: what it's for, the site and the crossing were filled in.</p>
+                )}
               </div>
 
               <div className="grid grid-cols-2 gap-3">
@@ -223,13 +266,13 @@ export default function ChequeWriterPage() {
                 </div>
               </div>
 
-              {form.purpose === 'supplier' && projects.length > 0 && (
+              {SITE_PURPOSES.includes(form.purpose) && (
                 <div>
                   <label className="input-label">Project (site)</label>
                   <select value={form.projectCode} onChange={(e) => set('projectCode', e.target.value)} className="input-field">
                     <option value="">Not a project cost</option>
-                    {projects.filter(p => p.track_costs !== false).map(p => (
-                      <option key={p.id} value={p.code}>{p.code} – {p.name}</option>
+                    {siteOptions(projects, form.projectCode).map(o => (
+                      <option key={o.value} value={o.value}>{o.label}</option>
                     ))}
                   </select>
                 </div>
@@ -256,7 +299,7 @@ export default function ChequeWriterPage() {
 
               <div className="bg-white rounded-xl border border-slate-200 p-4 text-sm text-slate-600 space-y-1">
                 <div>Saves as a new BPV: <span className="text-slate-900 font-medium">{kind}</span>
-                  {' · '}{purposeLabel[form.purpose]}{form.projectCode && form.purpose === 'supplier' ? ` · ${form.projectCode}` : ''}</div>
+                  {' · '}{purposeLabel[form.purpose]}{form.projectCode && SITE_PURPOSES.includes(form.purpose) ? ` · ${form.projectCode}` : ''}</div>
                 <div>Print at Actual size (100%). The signature is not printed; the cheque shows as Not signed until the manager signs it.</div>
               </div>
 
@@ -273,6 +316,10 @@ export default function ChequeWriterPage() {
                   {done.pdfFailed && (
                     <span className="text-red-700"> The PDF did not open: reprint it from Printed cheques.</span>
                   )}
+                  <div className="mt-2 flex gap-4">
+                    <button type="button" onClick={() => printBpv(done.bpvNo)} className="text-blue-600 hover:text-blue-800">Print BPV {done.bpvNo}</button>
+                    <Link to={`/bpv?open=${encodeURIComponent(done.bpvNo)}`} className="text-slate-600 hover:text-slate-900">Open BPV {done.bpvNo}</Link>
+                  </div>
                 </div>
               )}
             </div>
@@ -307,10 +354,49 @@ export default function ChequeWriterPage() {
                         {p.status !== 'void' && (
                           <>
                             <button type="button" onClick={() => reprint(p)} className="text-blue-600 hover:text-blue-800">Reprint</button>
+                            <button type="button" onClick={() => printBpv(p.bpvNo)} className="text-blue-600 hover:text-blue-800">Print BPV</button>
+                            <Link to={`/bpv?open=${encodeURIComponent(p.bpvNo)}`} className="text-slate-600 hover:text-slate-900">Open BPV</Link>
                             <button type="button" onClick={() => doVoid(p)} className="text-red-600 hover:text-red-800">Void</button>
                           </>
                         )}
                         <button type="button" onClick={() => copyToForm(p)} className="text-slate-600 hover:text-slate-900">Use again</button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
+          </div>
+        )}
+
+        {tab === 'payees' && (
+          <div className="bg-white rounded-xl border border-slate-200 overflow-x-auto">
+            {savedPayees.length === 0 ? (
+              <p className="px-4 py-8 text-center text-slate-400">
+                No saved payees yet. Every printed cheque saves its payee, or use Save payee on the form.
+              </p>
+            ) : (
+              <table className="w-full text-sm">
+                <thead className="bg-slate-50 text-slate-500">
+                  <tr>
+                    {['Payee', 'For', 'Site', 'Crossing', 'Cheques', 'Last cheque', ''].map((h, i) => (
+                      <th key={i} className="font-medium px-4 py-2 text-left">{h}</th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {savedPayees.map(p => (
+                    <tr key={p.id}>
+                      <td className="px-4 py-2 font-medium">{p.name}</td>
+                      <td className="px-4 py-2">{purposeLabel[p.purpose]}</td>
+                      <td className="px-4 py-2">{p.projectCode || '-'}</td>
+                      <td className="px-4 py-2">{p.acPayee ? 'A/C payee only' : 'None'}</td>
+                      <td className="px-4 py-2">{p.timesUsed}</td>
+                      <td className="px-4 py-2 whitespace-nowrap">{p.lastUsed ? showDate(p.lastUsed.slice(0, 10)) : '-'}</td>
+                      <td className="px-4 py-2 whitespace-nowrap text-right space-x-3">
+                        <button type="button" onClick={() => { setForm(f => ({ ...f, payee: p.name, purpose: p.purpose, projectCode: p.projectCode || '', acPayee: p.acPayee })); setTab('write'); }}
+                          className="text-blue-600 hover:text-blue-800">Write a cheque</button>
+                        <button type="button" onClick={() => removePayee(p)} className="text-red-600 hover:text-red-800">Remove</button>
                       </td>
                     </tr>
                   ))}

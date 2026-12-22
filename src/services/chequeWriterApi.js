@@ -26,6 +26,9 @@ export const listBooks = () => call(() => axios.get(`${API}/books`), 'Failed to 
 export const updateBook = (id, data) => call(() => axios.put(`${API}/books/${id}`, data), 'Failed to save the layout');
 export const listPrints = () => call(() => axios.get(`${API}/prints`), 'Failed to load printed cheques');
 export const listPayees = () => call(() => axios.get(`${API}/payees`), 'Failed to load payees');
+export const listSavedPayees = () => call(() => axios.get(`${API}/saved-payees`), 'Failed to load saved payees');
+export const savePayee = (payee) => call(() => axios.post(`${API}/saved-payees`, payee), 'Failed to save the payee');
+export const deletePayee = (id) => call(() => axios.delete(`${API}/saved-payees/${id}`), 'Failed to remove the payee');
 export const amountWords = async (amount) =>
   (await call(() => axios.get(`${API}/words`, { params: { amount } }), 'Failed to read the amount')).words;
 export const printCheque = (cheque) => call(() => axios.post(`${API}/prints`, cheque), 'Failed to print the cheque');
@@ -43,6 +46,9 @@ const pdfBlob = async (fn, fallback) => {
   }
 };
 
+// The BPV voucher a cheque made, as the BPV page prints it.
+export const bpvPdf = (bpvNo) =>
+  pdfBlob(() => axios.get(`${API_BASE}/bpv/${encodeURIComponent(bpvNo)}/pdf`, { responseType: 'blob' }), 'Failed to make the BPV PDF');
 export const printPdf = (id) =>
   pdfBlob(() => axios.get(`${API}/prints/${id}/pdf`, { responseType: 'blob' }), 'Failed to make the cheque PDF');
 

@@ -29,3 +29,24 @@ export const PREDEFINED_SITES = [
     project: '4P + G+ 6 TYP + 1 R AT AL JEDAF ON PLOT NO. 3260901 FOR SHEIKH MOHAMMED SALEM SULTAN AL QASSIMI',
   },
 ];
+
+// The site choices for tagging money paid out (Cheque Writer, BPV lines): the
+// LPO sites above plus any project on /projects that isn't one of them. The value
+// is the project code where one is known (so /projects counts the line), else the
+// site's name. A value already saved that isn't in the list is kept as an option,
+// so editing a voucher never drops it silently.
+export function siteOptions(projects = [], current = '') {
+  const norm = (x) => String(x || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+  const used = new Set();
+  const out = PREDEFINED_SITES.map((s) => {
+    const p = projects.find((pr) => (s.code && pr.code === s.code) || norm(pr.name).includes(norm(s.name)));
+    const code = s.code || p?.code || '';
+    if (code) used.add(code);
+    return { value: code || s.name, label: code ? `${code} – ${s.name}` : s.name };
+  });
+  projects.forEach((p) => {
+    if (p.code && !used.has(p.code)) out.push({ value: p.code, label: `${p.code} – ${p.name}` });
+  });
+  if (current && !out.some((o) => o.value === current)) out.push({ value: current, label: current });
+  return out;
+}

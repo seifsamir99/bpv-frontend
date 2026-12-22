@@ -1,6 +1,6 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { HiDocumentText, HiCreditCard, HiReceiptTax, HiTruck } from 'react-icons/hi';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import PageHeader from '../components/PageHeader';
 import VoucherList from '../components/VoucherList';
 import SlideOutPanel from '../components/SlideOutPanel';
@@ -36,6 +36,16 @@ export default function BPVPage() {
     setSelectedVoucher(voucher);
     setPanelOpen(true);
   };
+
+  // /bpv?open=<bpv_no> (e.g. from the Cheque Writer) opens that voucher once loaded.
+  const [searchParams, setSearchParams] = useSearchParams();
+  const openNo = searchParams.get('open');
+  useEffect(() => {
+    if (!openNo || loading) return;
+    const v = vouchers.find(x => String(x.bpvNo ?? x.id) === openNo);
+    if (v) handleEditVoucher(v);
+    setSearchParams({}, { replace: true });
+  }, [openNo, loading, vouchers]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const handleDeleteVoucher = async (voucher) => {
     if (window.confirm(`Delete voucher #${voucher.bpvNo || voucher.id}?`)) {
