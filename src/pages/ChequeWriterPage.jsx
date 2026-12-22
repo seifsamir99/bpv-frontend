@@ -47,7 +47,7 @@ const emptyForm = (book) => ({
 });
 
 export default function ChequeWriterPage() {
-  const { books, prints, payees, savedPayees, reloadPayees, projects, loading, error, setError, reload, replaceBook } = useChequeWriter();
+  const { books, prints, payees, savedPayees, descriptions, reloadPayees, projects, loading, error, setError, reload, replaceBook } = useChequeWriter();
   const [tab, setTab] = useState('write');
   const [form, setForm] = useState(emptyForm(null));
   const [words, setWords] = useState('');
@@ -81,7 +81,8 @@ export default function ChequeWriterPage() {
   const setPayee = (name) => {
     const saved = savedOf(name);
     setForm(f => (saved
-      ? { ...f, payee: name, purpose: saved.purpose, projectCode: saved.projectCode || '', acPayee: saved.acPayee }
+      ? { ...f, payee: name, purpose: saved.purpose, projectCode: saved.projectCode || '', acPayee: saved.acPayee,
+        description: f.description.trim() ? f.description : (saved.description || '') }
       : { ...f, payee: name }));
   };
   const [payeeNote, setPayeeNote] = useState('');
@@ -89,7 +90,8 @@ export default function ChequeWriterPage() {
     if (!form.payee.trim()) return;
     try {
       const p = await savePayee({ name: form.payee, purpose: form.purpose,
-        projectCode: SITE_PURPOSES.includes(form.purpose) ? form.projectCode : '', acPayee: form.acPayee });
+        projectCode: SITE_PURPOSES.includes(form.purpose) ? form.projectCode : '', acPayee: form.acPayee,
+        description: form.description });
       setPayeeNote(`Saved: ${p.name}`);
       reloadPayees();
     } catch (e) { setError(e.message); }
@@ -280,8 +282,10 @@ export default function ChequeWriterPage() {
 
               <div>
                 <label className="input-label">Description on the BPV</label>
-                <input type="text" value={form.description} onChange={(e) => set('description', e.target.value)}
+                <AutocompleteInput multiline value={form.description} onChange={(v) => set('description', v)}
+                  suggestions={[...new Set([savedOf(form.payee)?.description, ...descriptions].filter(Boolean))]}
                   placeholder={`${purposeLabel[form.purpose]} - ${form.payee || 'payee'}`} className="input-field" />
+                <p className="text-xs text-slate-400 mt-1">Write freely; the box grows. Click in it to pick a recent description and change it.</p>
               </div>
 
               <label className="flex items-start gap-2 text-sm text-slate-700">
@@ -379,7 +383,7 @@ export default function ChequeWriterPage() {
               <table className="w-full text-sm">
                 <thead className="bg-slate-50 text-slate-500">
                   <tr>
-                    {['Payee', 'For', 'Site', 'Crossing', 'Cheques', 'Last cheque', ''].map((h, i) => (
+                    {['Payee', 'For', 'Site', 'Description', 'Crossing', 'Cheques', 'Last cheque', ''].map((h, i) => (
                       <th key={i} className="font-medium px-4 py-2 text-left">{h}</th>
                     ))}
                   </tr>
@@ -390,11 +394,12 @@ export default function ChequeWriterPage() {
                       <td className="px-4 py-2 font-medium">{p.name}</td>
                       <td className="px-4 py-2">{purposeLabel[p.purpose]}</td>
                       <td className="px-4 py-2">{p.projectCode || '-'}</td>
+                      <td className="px-4 py-2 max-w-xs truncate" title={p.description}>{p.description || '-'}</td>
                       <td className="px-4 py-2">{p.acPayee ? 'A/C payee only' : 'None'}</td>
                       <td className="px-4 py-2">{p.timesUsed}</td>
                       <td className="px-4 py-2 whitespace-nowrap">{p.lastUsed ? showDate(p.lastUsed.slice(0, 10)) : '-'}</td>
                       <td className="px-4 py-2 whitespace-nowrap text-right space-x-3">
-                        <button type="button" onClick={() => { setForm(f => ({ ...f, payee: p.name, purpose: p.purpose, projectCode: p.projectCode || '', acPayee: p.acPayee })); setTab('write'); }}
+                        <button type="button" onClick={() => { setForm(f => ({ ...f, payee: p.name, purpose: p.purpose, projectCode: p.projectCode || '', acPayee: p.acPayee, description: p.description || f.description })); setTab('write'); }}
                           className="text-blue-600 hover:text-blue-800">Write a cheque</button>
                         <button type="button" onClick={() => removePayee(p)} className="text-red-600 hover:text-red-800">Remove</button>
                       </td>

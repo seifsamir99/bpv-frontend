@@ -26,6 +26,7 @@ export const listBooks = () => call(() => axios.get(`${API}/books`), 'Failed to 
 export const updateBook = (id, data) => call(() => axios.put(`${API}/books/${id}`, data), 'Failed to save the layout');
 export const listPrints = () => call(() => axios.get(`${API}/prints`), 'Failed to load printed cheques');
 export const listPayees = () => call(() => axios.get(`${API}/payees`), 'Failed to load payees');
+export const listDescriptions = () => call(() => axios.get(`${API}/descriptions`), 'Failed to load descriptions');
 export const listSavedPayees = () => call(() => axios.get(`${API}/saved-payees`), 'Failed to load saved payees');
 export const savePayee = (payee) => call(() => axios.post(`${API}/saved-payees`, payee), 'Failed to save the payee');
 export const deletePayee = (id) => call(() => axios.delete(`${API}/saved-payees/${id}`), 'Failed to remove the payee');

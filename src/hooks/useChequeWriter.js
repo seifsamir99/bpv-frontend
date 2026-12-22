@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { listBooks, listPrints, listPayees, listSavedPayees } from '../services/chequeWriterApi';
+import { listBooks, listPrints, listPayees, listSavedPayees, listDescriptions } from '../services/chequeWriterApi';
 import { listProjects } from '../services/projectsApi';
 
 // Cheque books, the printed-cheques history, payee suggestions and projects for
@@ -10,6 +10,7 @@ export function useChequeWriter() {
   const [payees, setPayees] = useState([]);
   const [projects, setProjects] = useState([]);
   const [savedPayees, setSavedPayees] = useState([]);
+  const [descriptions, setDescriptions] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
 
@@ -31,6 +32,7 @@ export function useChequeWriter() {
   const reloadPayees = useCallback(() => {
     listPayees().then(setPayees).catch(() => setPayees([]));
     listSavedPayees().then(setSavedPayees).catch(() => setSavedPayees([]));
+    listDescriptions().then(setDescriptions).catch(() => setDescriptions([]));
   }, []);
 
   useEffect(() => {
@@ -41,5 +43,5 @@ export function useChequeWriter() {
 
   const replaceBook = (book) => setBooks(prev => prev.map(b => (b.id === book.id ? book : b)));
 
-  return { books, prints, payees, savedPayees, reloadPayees, projects, loading, error, setError, reload, replaceBook };
+  return { books, prints, payees, savedPayees, descriptions, reloadPayees, projects, loading, error, setError, reload, replaceBook };
 }
