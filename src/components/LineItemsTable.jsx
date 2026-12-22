@@ -162,6 +162,23 @@ export default function LineItemsTable({ items, onChange, maxItems = 5, companyS
               </div>
             </div>
 
+            {/* What the cheque was for. Kept through every edit; the Cheque
+                Writer fills it in for the cheques it prints. */}
+            <div>
+              <label className="text-xs text-slate-500">For</label>
+              <select
+                value={item.purpose || ''}
+                onChange={(e) => updateItem(index, 'purpose', e.target.value)}
+                className="input-field text-sm"
+              >
+                <option value="">Not set</option>
+                <option value="supplier">Supplier payment</option>
+                <option value="salary">Salary</option>
+                <option value="loan">Loan / advance</option>
+                <option value="cash">Cash / petty cash</option>
+              </select>
+            </div>
+
             {projects.length > 0 && (
               <div>
                 <label className="text-xs text-slate-500">Project (site)</label>

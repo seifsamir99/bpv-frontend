@@ -11,6 +11,7 @@ import PDCPage from './pages/PDCPage';
 import CDCPage from './pages/CDCPage';
 import ChequeReleasePage from './pages/ChequeReleasePage';
 import ChequeSignaturesPage from './pages/ChequeSignaturesPage';
+import ChequeWriterPage from './pages/ChequeWriterPage';
 import MaterialsPage from './pages/MaterialsPage';
 import MaterialRequestsPage from './pages/MaterialRequestsPage';
 import CashPurchasesPage from './pages/CashPurchasesPage';
@@ -65,6 +66,7 @@ function Office() {
         <Route path="/cdc" element={<CDCPage />} />
         <Route path="/cheque-release" element={<ChequeReleasePage />} />
         <Route path="/cheque-signatures" element={<ChequeSignaturesPage />} />
+        <Route path="/cheque-writer" element={<ChequeWriterPage />} />
         <Route path="/materials" element={<MaterialsPage />} />
         <Route path="/material-requests" element={<MaterialRequestsPage />} />
         <Route path="/cash-purchases" element={<CashPurchasesPage />} />

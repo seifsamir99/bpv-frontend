@@ -77,6 +77,13 @@ export default function BPVPage() {
         <div className="flex flex-wrap items-center gap-2">
           <span className="text-sm text-slate-500">Quick Links:</span>
           <Link
+            to="/cheque-writer"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-blue-100 hover:bg-blue-200 text-blue-700 text-sm font-medium rounded-lg transition-colors"
+          >
+            <HiCreditCard className="w-4 h-4" />
+            Print Cheque
+          </Link>
+          <Link
             to="/pdc"
             className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-cyan-100 hover:bg-cyan-200 text-cyan-700 text-sm font-medium rounded-lg transition-colors"
           >

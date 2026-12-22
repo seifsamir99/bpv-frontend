@@ -1,0 +1,345 @@
+import React, { useEffect, useMemo, useState } from 'react';
+import { Link } from 'react-router-dom';
+import { HiCreditCard, HiExclamation, HiCheckCircle, HiRefresh } from 'react-icons/hi';
+import PageHeader from '../components/PageHeader';
+import AutocompleteInput from '../components/AutocompleteInput';
+import ChequePreview from '../components/ChequePreview';
+import ChequeLayoutEditor from '../components/ChequeLayoutEditor';
+import { useChequeWriter } from '../hooks/useChequeWriter';
+import {
+  amountWords, printCheque, printPdf, voidPrint, openPdfTab, showPdf,
+} from '../services/chequeWriterApi';
+
+// Type a cheque once: it prints on the leaf and becomes its own BPV (PDC or
+// CDC by its date), tagged with what it was for. The signature is never
+// printed; the cheque shows as "Not signed" on /cheque-signatures until the
+// office ticks it. See directives/cheque_writer.md.
+
+const PURPOSES = [
+  ['supplier', 'Supplier payment'],
+  ['salary', 'Salary'],
+  ['loan', 'Loan / advance'],
+  ['cash', 'Cash / petty cash'],
+];
+const purposeLabel = Object.fromEntries(PURPOSES);
+
+const todayIso = () => {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+};
+const money = (n) => (Number(n) || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const showDate = (iso) => (iso ? iso.split('-').reverse().join('/') : '');
+
+const emptyForm = (book) => ({
+  bookId: book?.id || '',
+  chequeNo: book?.nextChequeNo || '',
+  payee: '',
+  amount: '',
+  chequeDate: todayIso(),
+  kind: '',
+  purpose: 'supplier',
+  projectCode: '',
+  description: '',
+  acPayee: true,
+});
+
+export default function ChequeWriterPage() {
+  const { books, prints, payees, projects, loading, error, setError, reload, replaceBook } = useChequeWriter();
+  const [tab, setTab] = useState('write');
+  const [form, setForm] = useState(emptyForm(null));
+  const [words, setWords] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [done, setDone] = useState(null);
+  const [layoutBookId, setLayoutBookId] = useState(null);
+
+  const activeBooks = books.filter(b => b.active);
+  const book = books.find(b => b.id === Number(form.bookId));
+
+  // First load: start on the first book (Mashreq) with its next leaf.
+  useEffect(() => {
+    if (!form.bookId && activeBooks.length) setForm(emptyForm(activeBooks[0]));
+    if (!layoutBookId && books.length) setLayoutBookId(books[0].id);
+  }, [books]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // The words exactly as the server will print them.
+  useEffect(() => {
+    const amt = Number(form.amount);
+    if (!amt || amt <= 0) { setWords(''); return undefined; }
+    const t = setTimeout(() => {
+      amountWords(amt).then(w => setWords((book?.layout?.wordsPrefix ? `${book.layout.wordsPrefix} ` : '') + w))
+        .catch(() => setWords(''));
+    }, 250);
+    return () => clearTimeout(t);
+  }, [form.amount, book]);
+
+  const set = (key, value) => setForm(f => ({ ...f, [key]: value }));
+  const pickBook = (id) => {
+    const b = books.find(x => x.id === Number(id));
+    setForm(f => ({ ...f, bookId: b.id, chequeNo: b.nextChequeNo }));
+  };
+
+  const autoKind = form.chequeDate > todayIso() ? 'PDC' : 'CDC';
+  const kind = form.kind || autoKind;
+  const ready = book && form.chequeNo.trim() && form.payee.trim() && Number(form.amount) > 0 && form.chequeDate;
+
+  const doPrint = async () => {
+    if (!ready) return;
+    const pdfTab = openPdfTab();
+    setBusy(true); setError(null); setDone(null);
+    const payload = { ...form, amount: Number(form.amount), kind: form.kind || undefined,
+      projectCode: form.purpose === 'supplier' ? form.projectCode : '' };
+    let printed;
+    try {
+      try {
+        printed = await printCheque(payload);
+      } catch (e) {
+        if (!e.duplicate || !window.confirm(e.message)) throw e;
+        printed = await printCheque({ ...payload, confirmDuplicate: true });
+      }
+    } catch (e) {
+      if (pdfTab) pdfTab.close();
+      setError(e.message);
+      setBusy(false);
+      return;
+    }
+    try {
+      showPdf(pdfTab, await printPdf(printed.id));
+      setDone({ ...printed, pdfFailed: false });
+    } catch (e) {
+      if (pdfTab) pdfTab.close();
+      setDone({ ...printed, pdfFailed: true });
+    }
+    await reload();
+    setForm(f => ({ ...emptyForm(book), bookId: f.bookId, chequeNo: printed.chequeNo ? nextNo(printed.chequeNo) : '' }));
+    setBusy(false);
+  };
+
+  const reprint = async (p) => {
+    const pdfTab = openPdfTab();
+    try { showPdf(pdfTab, await printPdf(p.id)); } catch (e) { if (pdfTab) pdfTab.close(); setError(e.message); }
+  };
+
+  const doVoid = async (p) => {
+    if (!window.confirm(`Void cheque ${p.chequeNo} to ${p.payee}? Its line comes off BPV ${p.bpvNo}. `
+      + 'The leaf number stays used.')) return;
+    try { await voidPrint(p.id); await reload(); } catch (e) { setError(e.message); }
+  };
+
+  const copyToForm = (p) => {
+    const b = books.find(x => x.id === p.bookId);
+    setForm({ ...emptyForm(b), payee: p.payee, amount: String(p.amount), purpose: p.purpose,
+      projectCode: p.projectCode, description: p.description, acPayee: p.acPayee });
+    setTab('write');
+  };
+
+  const layoutBook = useMemo(() => books.find(b => b.id === layoutBookId), [books, layoutBookId]);
+
+  return (
+    <div className="min-h-screen bg-slate-50">
+      <PageHeader title="Cheque Writer" subtitle="Print a cheque and save its BPV in one step" icon={HiCreditCard} />
+
+      <main className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-6">
+        <div className="flex flex-wrap items-center justify-between gap-3 mb-5">
+          <div className="flex gap-1 border-b border-slate-200">
+            {[['write', 'Write cheque'], ['history', `Printed cheques (${prints.length})`], ['layouts', 'Cheque layouts']].map(([k, label]) => (
+              <button key={k} type="button" onClick={() => setTab(k)}
+                className={`px-4 py-2 text-sm -mb-px border-b-2 ${tab === k ? 'border-blue-600 text-slate-900 font-medium' : 'border-transparent text-slate-500 hover:text-slate-700'}`}>
+                {label}
+              </button>
+            ))}
+          </div>
+          <div className="flex items-center gap-3 text-sm">
+            <Link to="/bpv" className="text-slate-500 hover:text-slate-700">BPV Manager</Link>
+            <button type="button" onClick={reload} className="p-2 rounded-lg hover:bg-slate-100" title="Refresh">
+              <HiRefresh className={`w-5 h-5 text-slate-500 ${loading ? 'animate-spin' : ''}`} />
+            </button>
+          </div>
+        </div>
+
+        {error && (
+          <div className="flex items-center gap-2 bg-red-50 text-red-700 rounded-lg p-3 mb-5 text-sm">
+            <HiExclamation className="w-5 h-5 shrink-0" /> {error}
+          </div>
+        )}
+
+        {tab === 'write' && (
+          <div className="grid lg:grid-cols-5 gap-6">
+            <div className="lg:col-span-2 bg-white rounded-xl border border-slate-200 p-5 space-y-4">
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="input-label">Cheque book</label>
+                  <select value={form.bookId} onChange={(e) => pickBook(e.target.value)} className="input-field">
+                    {activeBooks.map(b => <option key={b.id} value={b.id}>{b.label || b.bank}</option>)}
+                  </select>
+                </div>
+                <div>
+                  <label className="input-label">Cheque no.</label>
+                  <input type="text" value={form.chequeNo} onChange={(e) => set('chequeNo', e.target.value)}
+                    placeholder="As printed on the leaf" className="input-field" />
+                </div>
+              </div>
+
+              <div>
+                <label className="input-label">Pay to</label>
+                <AutocompleteInput value={form.payee} onChange={(v) => set('payee', v)} suggestions={payees}
+                  placeholder="Company or person" className="input-field" />
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="input-label">Amount (AED)</label>
+                  <input type="number" step="0.01" min="0" value={form.amount} onChange={(e) => set('amount', e.target.value)}
+                    placeholder="0.00" className="input-field" />
+                </div>
+                <div>
+                  <label className="input-label">Cheque date</label>
+                  <input type="date" value={form.chequeDate} onChange={(e) => set('chequeDate', e.target.value)} className="input-field" />
+                </div>
+              </div>
+              {words && <p className="text-sm text-slate-600 -mt-2">{words}</p>}
+
+              <div>
+                <label className="input-label">Type</label>
+                <div className="flex gap-2 text-sm">
+                  {[['', `Auto (${autoKind})`], ['PDC', 'PDC'], ['CDC', 'CDC']].map(([k, label]) => (
+                    <button key={k || 'auto'} type="button" onClick={() => set('kind', k)}
+                      className={`px-3 py-1.5 rounded-lg border ${form.kind === k ? 'border-blue-600 bg-blue-50 text-blue-800' : 'border-slate-300 text-slate-600 hover:bg-slate-50'}`}>
+                      {label}
+                    </button>
+                  ))}
+                </div>
+                <p className="text-xs text-slate-400 mt-1">Dated after today is a PDC, today or earlier a CDC.</p>
+              </div>
+
+              <div>
+                <label className="input-label">What is it for</label>
+                <div className="grid grid-cols-2 gap-2 text-sm">
+                  {PURPOSES.map(([k, label]) => (
+                    <button key={k} type="button" onClick={() => setForm(f => ({ ...f, purpose: k, acPayee: k !== 'cash' }))}
+                      className={`px-3 py-1.5 rounded-lg border text-left ${form.purpose === k ? 'border-blue-600 bg-blue-50 text-blue-800' : 'border-slate-300 text-slate-600 hover:bg-slate-50'}`}>
+                      {label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {form.purpose === 'supplier' && projects.length > 0 && (
+                <div>
+                  <label className="input-label">Project (site)</label>
+                  <select value={form.projectCode} onChange={(e) => set('projectCode', e.target.value)} className="input-field">
+                    <option value="">Not a project cost</option>
+                    {projects.filter(p => p.track_costs !== false).map(p => (
+                      <option key={p.id} value={p.code}>{p.code} – {p.name}</option>
+                    ))}
+                  </select>
+                </div>
+              )}
+
+              <div>
+                <label className="input-label">Description on the BPV</label>
+                <input type="text" value={form.description} onChange={(e) => set('description', e.target.value)}
+                  placeholder={`${purposeLabel[form.purpose]} - ${form.payee || 'payee'}`} className="input-field" />
+              </div>
+
+              <label className="flex items-start gap-2 text-sm text-slate-700">
+                <input type="checkbox" className="mt-0.5" checked={form.acPayee} onChange={(e) => set('acPayee', e.target.checked)} />
+                <span>
+                  Not negotiable, A/C payee only
+                  <span className="block text-xs text-slate-400">Printed across the top-left corner. Leave it off on a cash cheque, or it can't be cashed.</span>
+                </span>
+              </label>
+            </div>
+
+            <div className="lg:col-span-3 space-y-4">
+              <ChequePreview layout={book?.layout} payee={form.payee} amount={form.amount}
+                chequeDate={form.chequeDate} words={words} acPayee={form.acPayee} />
+
+              <div className="bg-white rounded-xl border border-slate-200 p-4 text-sm text-slate-600 space-y-1">
+                <div>Saves as a new BPV: <span className="text-slate-900 font-medium">{kind}</span>
+                  {' · '}{purposeLabel[form.purpose]}{form.projectCode && form.purpose === 'supplier' ? ` · ${form.projectCode}` : ''}</div>
+                <div>Print at Actual size (100%). The signature is not printed; the cheque shows as Not signed until the manager signs it.</div>
+              </div>
+
+              <div className="flex justify-end">
+                <button type="button" onClick={doPrint} disabled={!ready || busy} className="btn-gradient-blue disabled:opacity-50">
+                  {busy ? 'Printing…' : ready ? `Print cheque ${form.chequeNo} · AED ${money(form.amount)}` : 'Print cheque'}
+                </button>
+              </div>
+
+              {done && (
+                <div className="bg-white border border-slate-200 rounded-xl px-4 py-3 text-sm">
+                  <HiCheckCircle className="inline w-4 h-4 text-emerald-600 mr-1 -mt-0.5" />
+                  Cheque {done.chequeNo} to {done.payee} saved as BPV {done.bpvNo} ({done.kind}).
+                  {done.pdfFailed && (
+                    <span className="text-red-700"> The PDF did not open: reprint it from Printed cheques.</span>
+                  )}
+                </div>
+              )}
+            </div>
+          </div>
+        )}
+
+        {tab === 'history' && (
+          <div className="bg-white rounded-xl border border-slate-200 overflow-x-auto">
+            {prints.length === 0 ? (
+              <p className="px-4 py-8 text-center text-slate-400">No cheque printed from here yet.</p>
+            ) : (
+              <table className="w-full text-sm">
+                <thead className="bg-slate-50 text-slate-500">
+                  <tr>
+                    {['Printed', 'Book', 'Cheque no', 'BPV', 'Payee', 'For', 'Cheque date', 'Amount', ''].map((h, i) => (
+                      <th key={i} className={`font-medium px-4 py-2 ${h === 'Amount' ? 'text-right' : 'text-left'}`}>{h}</th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {prints.map(p => (
+                    <tr key={p.id} className={p.status === 'void' ? 'text-slate-400' : ''}>
+                      <td className="px-4 py-2 whitespace-nowrap">{showDate(p.printedAt.slice(0, 10))}</td>
+                      <td className="px-4 py-2">{p.bank}</td>
+                      <td className="px-4 py-2 font-medium">{p.chequeNo}</td>
+                      <td className="px-4 py-2">{p.status === 'void' ? 'Void' : `${p.bpvNo} · ${p.kind}`}</td>
+                      <td className="px-4 py-2">{p.payee}</td>
+                      <td className="px-4 py-2">{purposeLabel[p.purpose]}{p.projectCode ? ` · ${p.projectCode}` : ''}</td>
+                      <td className="px-4 py-2 whitespace-nowrap">{showDate(p.chequeDate)}</td>
+                      <td className="px-4 py-2 text-right whitespace-nowrap">{money(p.amount)}</td>
+                      <td className="px-4 py-2 whitespace-nowrap text-right space-x-3">
+                        {p.status !== 'void' && (
+                          <>
+                            <button type="button" onClick={() => reprint(p)} className="text-blue-600 hover:text-blue-800">Reprint</button>
+                            <button type="button" onClick={() => doVoid(p)} className="text-red-600 hover:text-red-800">Void</button>
+                          </>
+                        )}
+                        <button type="button" onClick={() => copyToForm(p)} className="text-slate-600 hover:text-slate-900">Use again</button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
+          </div>
+        )}
+
+        {tab === 'layouts' && (
+          <div className="bg-white rounded-xl border border-slate-200 p-5 space-y-4">
+            <div className="flex gap-2">
+              {books.map(b => (
+                <button key={b.id} type="button" onClick={() => setLayoutBookId(b.id)}
+                  className={`px-3 py-1.5 rounded-lg border text-sm ${layoutBookId === b.id ? 'border-blue-600 bg-blue-50 text-blue-800' : 'border-slate-300 text-slate-600 hover:bg-slate-50'}`}>
+                  {b.label || b.bank}
+                </button>
+              ))}
+            </div>
+            <ChequeLayoutEditor book={layoutBook} onSaved={(b) => { replaceBook(b); if (b.id === Number(form.bookId)) set('chequeNo', b.nextChequeNo); }} />
+          </div>
+        )}
+      </main>
+    </div>
+  );
+}
+
+function nextNo(no) {
+  const s = String(no || '').trim();
+  if (!/^\d+$/.test(s)) return '';
+  return String(Number(s) + 1).padStart(s.length, '0');
+}
