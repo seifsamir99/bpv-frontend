@@ -431,6 +431,10 @@ export default function MonthEndPage() {
                         {employee.otSource === 'log' && !otEdited && (
                           <div className="text-[10px] text-lime-600 text-center mt-1">from site log</div>
                         )}
+                        {/* Totalled from his own check-in / check-out times. */}
+                        {employee.otSource === 'time_log' && !otEdited && (
+                          <div className="text-[10px] text-lime-600 text-center mt-1">from Time Log</div>
+                        )}
                       </td>
                       {/* Bonus amount */}
                       <td className="px-4 py-3">

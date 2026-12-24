@@ -17,6 +17,42 @@ function hoursWorked(checkInAt, checkOutAt) {
   return (ms / 3600000).toFixed(1) + ' h';
 }
 
+// OT is only worked out for people whose OT comes from these times (otTracked,
+// set by the API). Everyone else shows nothing.
+function otText(row) {
+  if (!row.otTracked || row.otHours == null) return '';
+  return `${row.otHours} h${row.otSunday && row.otHours > 0 ? ' (Sunday)' : ''}`;
+}
+
+const otFixText = (row) => (row.checkOutAt ? 'Check the times' : 'No check-out');
+
+function OtCell({ row }) {
+  if (row.otNeedsFix) {
+    return (
+      <span className="font-medium text-red-600" title="No OT is counted for this day until the times are fixed">
+        {otFixText(row)}
+      </span>
+    );
+  }
+  return otText(row) || <span className="text-slate-300">—</span>;
+}
+
+// One total per person: weekday and Sunday OT apart (paid at different rates),
+// and the days that count nothing until someone fixes them.
+function otTotals(entries) {
+  const map = {};
+  entries.filter(e => e.otTracked).forEach(e => {
+    const t = (map[e.employeeId] ||= { id: e.employeeId, name: e.name, weekday: 0, sunday: 0, toFix: 0 });
+    if (e.otNeedsFix) t.toFix += 1;
+    t[e.otSunday ? 'sunday' : 'weekday'] += e.otHours || 0;
+  });
+  return Object.values(map);
+}
+
+const otTotalText = (t) => (
+  `Weekday OT ${t.weekday} h, Sunday OT ${t.sunday} h${t.toFix ? `, ${t.toFix} day(s) to fix` : ''}`
+);
+
 function pad(n) { return String(n).padStart(2, '0'); }
 
 const MONTH_NAMES = [
@@ -153,7 +189,7 @@ function EntryRow({ entry, canEdit, onEdit, onReset }) {
           <div className="font-medium text-slate-800">{entry.name}</div>
           {entry.designation && <div className="text-xs text-slate-400">{entry.designation}</div>}
         </td>
-        <td className="px-4 py-3" colSpan={3}>
+        <td className="px-4 py-3" colSpan={4}>
           <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium ${STATUS_BADGE[entry.status]}`}>
             {STATUS_LABEL[entry.status]}
           </span>
@@ -194,6 +230,7 @@ function EntryRow({ entry, canEdit, onEdit, onReset }) {
         {entry.note && <div className="text-xs text-slate-400 italic">"{entry.note}"</div>}
       </td>
       <td className="px-4 py-3 text-slate-700">{hoursWorked(entry.checkInAt, entry.checkOutAt)}</td>
+      <td className="px-4 py-3 text-slate-700"><OtCell row={entry} /></td>
       <td className="px-4 py-3 text-right">
         {canEdit && <div className="flex items-center justify-end gap-1">
           <button
@@ -228,7 +265,7 @@ function DayRow({ row, canEdit, onEdit, onSetStatus, onReset }) {
           <div className="font-medium text-slate-800">{row.name}</div>
           {row.designation && <div className="text-xs text-slate-400">{row.designation}</div>}
         </td>
-        <td className="px-4 py-3" colSpan={3}>
+        <td className="px-4 py-3" colSpan={4}>
           <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium ${STATUS_BADGE[row.status]}`}>
             {STATUS_LABEL[row.status]}
           </span>
@@ -269,6 +306,7 @@ function DayRow({ row, canEdit, onEdit, onSetStatus, onReset }) {
         {row.note && <div className="text-xs text-slate-400 italic">"{row.note}"</div>}
       </td>
       <td className="px-4 py-3 text-slate-700">{hoursWorked(row.checkInAt, row.checkOutAt)}</td>
+      <td className="px-4 py-3 text-slate-700"><OtCell row={row} /></td>
       <td className="px-4 py-3 text-right">
         {canEdit && <div className="flex items-center justify-end gap-2">
           <button
@@ -364,8 +402,8 @@ export default function TimeLogPage() {
 
     const bodyRows = rows.map(r => {
       const statusOrTimes = r.status
-        ? `<td colspan="3" class="l status">${r.status === 'sick' ? 'Sick' : 'Absent'}${r.note ? ` — ${esc(r.note)}` : ''}</td>`
-        : `<td>${formatTime(r.checkInAt)}</td><td>${formatTime(r.checkOutAt)}${r.earlyLeave ? ' (early)' : ''}</td><td>${hoursWorked(r.checkInAt, r.checkOutAt)}</td>`;
+        ? `<td colspan="4" class="l status">${r.status === 'sick' ? 'Sick' : 'Absent'}${r.note ? ` — ${esc(r.note)}` : ''}</td>`
+        : `<td>${formatTime(r.checkInAt)}</td><td>${formatTime(r.checkOutAt)}${r.earlyLeave ? ' (early)' : ''}</td><td>${hoursWorked(r.checkInAt, r.checkOutAt)}</td><td>${r.otNeedsFix ? otFixText(r) : otText(r)}</td>`;
       return `<tr>
         <td class="l">${esc(r.entryDate)}</td>
         <td class="l">${esc(r.name)}</td>
@@ -396,10 +434,11 @@ export default function TimeLogPage() {
   <table>
     <thead><tr>
       <th>Date</th><th>Employee</th><th>Designation</th>
-      <th>Check In</th><th>Check Out</th><th>Hours</th><th>Note</th>
+      <th>Check In</th><th>Check Out</th><th>Hours</th><th>OT</th><th>Note</th>
     </tr></thead>
-    <tbody>${bodyRows || '<tr><td colspan="7" class="l">No records for this month.</td></tr>'}</tbody>
+    <tbody>${bodyRows || '<tr><td colspan="8" class="l">No records for this month.</td></tr>'}</tbody>
   </table>
+  ${otTotals(rows).map(t => `<p><b>${esc(t.name)}</b>: ${otTotalText(t)}</p>`).join('')}
   <div class="sign"><div>Prepared by</div><div>Approved by</div></div>
   <script>window.onload = function(){ window.print(); }</script>
 </body></html>`;
@@ -519,15 +558,16 @@ export default function TimeLogPage() {
                     <th className="text-left px-4 py-3 font-medium text-slate-600">Check In</th>
                     <th className="text-left px-4 py-3 font-medium text-slate-600">Check Out</th>
                     <th className="text-left px-4 py-3 font-medium text-slate-600">Hours</th>
+                    <th className="text-left px-4 py-3 font-medium text-slate-600">OT</th>
                     <th className="px-4 py-3"></th>
                   </tr>
                 </thead>
                 <tbody>
                   {loading && (
-                    <tr><td colSpan={5} className="text-center py-8 text-slate-400">Loading…</td></tr>
+                    <tr><td colSpan={6} className="text-center py-8 text-slate-400">Loading…</td></tr>
                   )}
                   {!loading && roster.length === 0 && (
-                    <tr><td colSpan={5} className="text-center py-8 text-slate-400">No employees found.</td></tr>
+                    <tr><td colSpan={6} className="text-center py-8 text-slate-400">No employees found.</td></tr>
                   )}
                   {!loading && roster.map(row => (
                     <DayRow key={row.employeeId} row={row} canEdit={isAdmin} onEdit={openDayEdit} onSetStatus={setStatus} onReset={handleReset} />
@@ -544,6 +584,11 @@ export default function TimeLogPage() {
             {!loading && groupedByDate.length === 0 && (
               <div className="bg-white rounded-xl shadow-sm border border-slate-200 py-8 text-center text-slate-400">No check-ins recorded for this month.</div>
             )}
+            {!loading && otTotals(entries).map(t => (
+              <div key={t.id} className="bg-white rounded-xl shadow-sm border border-slate-200 px-4 py-3 text-sm text-slate-700">
+                <span className="font-medium text-slate-800">{t.name}</span>: {otTotalText(t)}
+              </div>
+            ))}
             {!loading && groupedByDate.map(group => (
               <div key={group.date} className="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
                 <div className="px-4 py-2.5 bg-slate-50 border-b border-slate-200 font-medium text-slate-700 text-sm">
@@ -557,6 +602,7 @@ export default function TimeLogPage() {
                         <th className="text-left px-4 py-2 font-medium text-slate-500 text-xs">Check In</th>
                         <th className="text-left px-4 py-2 font-medium text-slate-500 text-xs">Check Out</th>
                         <th className="text-left px-4 py-2 font-medium text-slate-500 text-xs">Hours</th>
+                        <th className="text-left px-4 py-2 font-medium text-slate-500 text-xs">OT</th>
                         <th className="px-4 py-2"></th>
                       </tr>
                     </thead>

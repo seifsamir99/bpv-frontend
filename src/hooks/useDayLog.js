@@ -91,6 +91,7 @@ export function useDayLog(date, employeeId) {
                 ...r, entryId: null, checkInAt: null, checkOutAt: null,
                 checkInLat: null, checkInLng: null, checkOutLat: null, checkOutLng: null,
                 status: null, note: null, earlyLeave: false,
+                otHours: null, otNeedsFix: false,
               }
             : r
         )));
