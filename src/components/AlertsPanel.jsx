@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { HiBell, HiInbox, HiCreditCard, HiExclamation, HiServer, HiCheckCircle, HiRefresh, HiChevronRight, HiX, HiEyeOff, HiReply, HiPencilAlt } from 'react-icons/hi';
-import { fmtAED, canDismiss } from '../hooks/useDashboardAlerts';
+import { fmtAED, canDismiss, PDC_WINDOW_DAYS } from '../hooks/useDashboardAlerts';
 
 const GROUPS = [
   { id: 'signatures', title: 'Not signed yet', icon: HiPencilAlt },
@@ -73,7 +73,7 @@ function AlertGroup({ group, alerts, onDismiss }) {
   const shown = expanded ? alerts : alerts.slice(0, COLLAPSE_AFTER);
   const reds = alerts.filter(a => a.severity === 'red').length;
 
-  // The cheque header carries the money due this week (overdue + next 7 days).
+  // The cheque header carries the money due soon (overdue + the next PDC_WINDOW_DAYS).
   const dueTotal = group.id === 'cheques'
     ? alerts.reduce((s, a) => s + (a.amount || 0), 0)
     : 0;
@@ -144,7 +144,7 @@ export default function AlertsPanel({ alerts, dismissed = [], loading, checkedAt
           <HiCheckCircle className="w-5 h-5" />
           {dismissed.length
             ? "All clear: nothing left that you haven't dismissed."
-            : 'All clear: no cheques due in the next 7 days and nothing broken.'}
+            : `All clear: no cheques due in the next ${PDC_WINDOW_DAYS} days and nothing broken.`}
         </div>
       ) : (
         <div className="pb-2 divide-y divide-slate-100">

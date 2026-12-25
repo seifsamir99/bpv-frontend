@@ -31,7 +31,7 @@ import { buildPdcList } from '../utils/pdcList';
 import { parseChequeDate, isUnrepresentable } from '../utils/chequeDate';
 import { getUnsigned } from '../services/chequeSignatureApi';
 
-const PDC_WINDOW_DAYS = 7;       // amber: due in the next week
+export const PDC_WINDOW_DAYS = 10; // amber: due in the next 10 days
 const PDC_OVERDUE_DAYS = 30;     // red: due today or overdue up to a month; older ones are summarised
 const MISSING_CHECKOUT_DAYS = 7; // look this far back for a check-in with no check-out
 const UPDATER_GRACE_DAYS = 2;    // the assistant self-update may run this late before it is flagged
