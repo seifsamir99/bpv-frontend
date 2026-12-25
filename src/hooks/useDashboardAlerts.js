@@ -5,7 +5,7 @@
  * Each alert: { id, group, module, severity, title, detail, link, amount? }
  *   group    'signatures' | 'requests' | 'cheques' | 'data' | 'system'
  *   module   the dashboard card it badges: 'cheque-signatures' | 'material-requests' | 'cash-purchases' | 'delivery-orders' | 'pdc' | 'accounts' | 'time-log' | 'assistant-knowledge'
- *   severity 'red' (act today) | 'amber' (coming up / take a look)
+ *   severity 'red' (act today) | 'amber' (coming up / take a look) | 'info' (good to know, nothing to do)
  *   members  what the alert is about, for dismissing (see below)
  *   badge    'red' colours the card's number red without making the line itself urgent
  *   seenKey  clears by itself once the office opens the page (see cashPurchaseAlerts)
@@ -59,12 +59,15 @@ export function pdcAlerts(pdcs, today) {
   const old = [];
 
   pdcs.forEach((pdc) => {
-    if (isReleased(pdc)) return;
+    const released = isReleased(pdc);
     const date = parseChequeDate(pdc.chequeDate);
     if (!date || Number.isNaN(date.getTime())) return; // reported under data errors
     const days = daysBetween(today, date);
 
     if (days > PDC_WINDOW_DAYS) return;
+    // A released cheque still shows until its date passes: the money hasn't
+    // left the bank yet. After that it is done with.
+    if (released && days < 0) return;
     if (days < -PDC_OVERDUE_DAYS) { old.push(pdc); return; }
 
     const when = days === 0 ? 'due today'
@@ -74,13 +77,14 @@ export function pdcAlerts(pdcs, today) {
     alerts.push({
       id: `pdc-${pdc.chequeNo}`,
       group: 'cheques',
-      module: 'pdc',
-      severity: days <= 0 ? 'red' : 'amber',
+      module: released ? null : 'pdc', // nothing left to do, so it isn't counted on the PDC card
+      severity: released ? 'info' : days <= 0 ? 'red' : 'amber',
       title: `Cheque ${pdc.chequeNo}${pdc.company ? ` · ${pdc.company}` : ''}`,
-      detail: `AED ${fmtAED(pdc.amount)} · ${fmtDate(date)} · ${when}`,
+      detail: `AED ${fmtAED(pdc.amount)} · ${fmtDate(date)} · ${when}${released ? ' · Released' : ''}`,
       link: '/pdc',
       amount: pdc.amount || 0,
-      members: [`${pdc.chequeNo}|${pdc.chequeDate}|${pdc.amount}`],
+      // Released is part of it, so a dismissed released cheque comes back if it is set to Not Released.
+      members: [`${pdc.chequeNo}|${pdc.chequeDate}|${pdc.amount}${released ? '|Released' : ''}`],
       sortKey: days,
     });
   });

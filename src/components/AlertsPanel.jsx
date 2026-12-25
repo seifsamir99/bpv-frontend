@@ -16,6 +16,7 @@ const COLLAPSE_AFTER = 6;
 const DOT = {
   red: 'bg-red-500',
   amber: 'bg-amber-400',
+  info: 'bg-slate-300',
 };
 
 // The dismiss button sits beside the link, not inside it, so clicking it
@@ -73,7 +74,7 @@ function AlertGroup({ group, alerts, onDismiss }) {
   const shown = expanded ? alerts : alerts.slice(0, COLLAPSE_AFTER);
   const reds = alerts.filter(a => a.severity === 'red').length;
 
-  // The cheque header carries the money due soon (overdue + the next PDC_WINDOW_DAYS).
+  // The cheque header carries the money due soon (overdue + the next PDC_WINDOW_DAYS, released or not).
   const dueTotal = group.id === 'cheques'
     ? alerts.reduce((s, a) => s + (a.amount || 0), 0)
     : 0;
